@@ -3,9 +3,9 @@
 #
 #   git clone <repo> ~/dotfiles && ~/dotfiles/setup.sh
 #
-#   --dry-run       only print what would be done
-#   --yes           don't ask before moving conflicting files aside
-#   --skip a,b,...  skip steps: packages shell links omf tmux yazi node hammerspoon local macos check
+#   --dry-run       only print what would be done (changes nothing)
+#   --yes           don't ask before moving conflicting files and folders aside
+#   --skip a,b,...  skip steps: packages links omf shell tmux yazi node hammerspoon local macos check
 #   --pins          report only: pinned vs installed vs latest upstream version of each piece
 #   --verbose       also print what was already fine (by default: changes, warnings, errors)
 #
@@ -177,6 +177,10 @@ ensure_tag() {
   did "$label moved to $tag"
 }
 
+# Is ~/<path> the repo's link? fish and ya create their own ~/.config folder on their first
+# start, which would then block the link: before the links step they are not asked anything
+is_linked() { [ -L "$HOME/$1" ]; }
+
 catppuccin_tag() { sed -n "s/.*@plugin 'catppuccin\/tmux#\([^']*\)'.*/\1/p" "$TMUX_CONF"; }
 yazi_flavor() { sed -n 's/^use *= *"[^:]*:\(.*\)"/\1/p' "$YAZI_PKG" | head -1; }
 yazi_rev() { sed -n 's/^rev *= *"\(.*\)"/\1/p' "$YAZI_PKG" | head -1; }
@@ -197,6 +201,7 @@ latest_catppuccin_tag() {
 }
 
 installed_yazi_rev() {
+  is_linked .config/yazi || return 0
   ya pkg list 2>/dev/null | sed -n "s/.*$(yazi_flavor) (\([0-9a-f]*\)).*/\1/p" | head -1
 }
 
@@ -266,7 +271,7 @@ step_packages() {
 }
 
 step_shell() {
-  [ -x "$FISH" ] || die "$FISH is missing (the packages step installs it)"
+  [ -x "$FISH" ] || [ $DRY -eq 1 ] || die "$FISH is missing (the packages step installs it)"
   if grep -qx "$FISH" /etc/shells; then
     ok "fish is in /etc/shells"
   else
@@ -290,7 +295,7 @@ step_shell() {
 # earlier and needs the dark/light choice spelled out, because only a terminal
 # can tell it (the terminals here are dark)
 save_fish_theme() {
-  if "$FISH" -c "test \"\$fish_color_command\" = $FISH_THEME_COMMAND_COLOR" 2>/dev/null; then
+  if is_linked .config/fish && "$FISH" -c "test \"\$fish_color_command\" = $FISH_THEME_COMMAND_COLOR" 2>/dev/null; then
     ok "fish theme $FISH_THEME saved"
     return
   fi
@@ -308,18 +313,43 @@ stow_conflicts() {
     | sort -u
 }
 
-# Move the conflicting files into a dated backup folder, after asking (unless --yes)
+# Real folders where the repo links a whole folder: stow would link into them, and the
+# folder would not be the repo's, so they move aside like a conflicting file
+unlinked_folders() {
+  local folder
+  for folder in $(linked_folders); do
+    if [ -d "$HOME/$folder" ] && ! is_linked "$folder"; then echo "$folder"; fi
+  done
+}
+
+# The conflicting files (stdin) that are not inside one of these folders: those move with it
+files_outside() {
+  local folders=$1 path folder
+  while IFS= read -r path; do
+    folder="$(printf '%s' "$path" | cut -d/ -f1-2)"
+    printf '%s\n' "$folders" | grep -qxF "$folder" || printf '%s\n' "$path"
+  done
+}
+
+# Everything in ~ that would block a link
+all_conflicts() {
+  local folders
+  folders="$(unlinked_folders)"
+  { printf '%s\n' "$folders"; stow_conflicts | files_outside "$folders"; } | sed '/^$/d' | sort -u
+}
+
+# Move the conflicting files and folders into a dated backup folder, after asking (unless --yes)
 move_conflicts_aside() {
   local conflicts=$1 backup answer f
   backup="$HOME/dotfiles-backup-$(date +%Y%m%d-%H%M%S)"
-  text "These files are in the way and would be moved to $backup:"
+  text "These files and folders are in the way and would be moved to $backup:"
   detail "$conflicts"
   if [ $YES -eq 0 ] && [ $DRY -eq 0 ]; then
     printf '  Move them and continue? [y/N] '
     read -r answer </dev/tty
     case $answer in
       y | Y) ;;
-      *) die "aborted: move the files yourself, or re-run with --yes" ;;
+      *) die "aborted: move them yourself, or re-run with --yes" ;;
     esac
   fi
   while IFS= read -r f; do
@@ -333,13 +363,17 @@ EOF
 }
 
 step_links() {
-  has stow || die "stow is missing (the packages step installs it)"
+  if ! has stow; then
+    [ $DRY -eq 1 ] || die "stow is missing (the packages step installs it)"
+    info "stow is not installed yet (the packages step installs it): links not simulated"
+    return
+  fi
   # These must be real directories, so stow links their contents, not the directories themselves
   run mkdir -p "$HOME/.config" "$HOME/.claude" "$HOME/.ssh"
   run chmod 700 "$HOME/.ssh"
 
   local conflicts planned
-  conflicts="$(stow_conflicts)"
+  conflicts="$(all_conflicts)"
   [ -n "$conflicts" ] && move_conflicts_aside "$conflicts"
 
   planned="$(cd "$DOT" && stow --simulate --verbose=1 --target="$HOME" . 2>&1 | grep -v 'simulation mode' | grep -v '^$')"
@@ -366,7 +400,7 @@ install_omf() {
 }
 
 step_omf() {
-  [ -x "$FISH" ] || die "$FISH is missing (the packages step installs it)"
+  [ -x "$FISH" ] || [ $DRY -eq 1 ] || die "$FISH is missing (the packages step installs it)"
   if [ -f "$OMF_PATH/init.fish" ]; then
     ensure_pinned "Oh My Fish" "$OMF_REPO" "$OMF_COMMIT" "$OMF_PATH"
   else
@@ -395,7 +429,7 @@ step_tmux() {
 }
 
 step_yazi() {
-  has ya || die "ya is missing (the packages step installs yazi)"
+  has ya || [ $DRY -eq 1 ] || die "ya is missing (the packages step installs yazi)"
   local before
   before="$(installed_yazi_rev)"
   quiet nocred ya pkg install || die "ya pkg install failed" # flavor pinned (rev + hash) in package.toml
@@ -520,10 +554,11 @@ main() {
   [ $DRY -eq 1 ] && info "dry run: nothing is changed"
 
   section "Prerequisites"; step_prerequisites
+  # Links first: fish and ya would create their own ~/.config folders, blocking the links
   step packages    "Packages (Brewfile)"                step_packages
-  step shell       "Login shell"                        step_shell
   step links       "Links (stow)"                       step_links
   step omf         "Oh My Fish"                         step_omf
+  step shell       "Login shell"                        step_shell
   step tmux        "tmux plugins"                       step_tmux
   step yazi        "yazi"                               step_yazi
   step node        "Node (nvm)"                         step_node

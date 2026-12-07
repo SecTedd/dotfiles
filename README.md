@@ -12,17 +12,20 @@ work paths live in git-ignored local files (see below), so the same repo serves 
 2. ```
    git clone <repo> ~/dotfiles && ~/dotfiles/setup.sh
    ```
-   `setup.sh` installs the Brewfile packages, makes fish the login shell, links the repo into `~`,
-   installs Oh My Fish, the tmux plugins and the yazi flavor, points Hammerspoon at its config,
-   compiles the color picker's helper, creates the local files from `templates/`, sets the macOS
-   preferences (`macos.sh`) and finishes with the health check.
-   It asks only for the sudo password (login shell) and before moving existing files aside.
+   `setup.sh` installs the Brewfile packages, links the repo into `~`, installs Oh My Fish, makes
+   fish the login shell, installs the tmux plugins and the yazi flavor, points Hammerspoon at its
+   config, compiles the color picker's helper, creates the local files from `templates/`, sets the
+   macOS preferences (`macos.sh`) and finishes with the health check.
+   It asks for your password twice (sudo to add fish to `/etc/shells`, `chsh` for the login
+   shell) and before moving what is in the way aside: existing files, and real folders where the
+   repo links a whole folder (`~/.config/fish`, `~/.config/nvim`, ...).
    Every download is pinned to a version and comes from the official repo (listed in `setup.sh`).
 3. What it can't do for you: allow Hammerspoon under System Settings → Privacy & Security →
    Accessibility, give the terminal Full Disk Access there (two screen zoom preferences need it),
    fill in the local files, add SSH keys, `nvm install --lts`, `pyenv install ...`.
 
-`setup.sh --dry-run` only prints what it would do, `--verbose` also lists what was already fine
+`setup.sh --dry-run` only prints what it would do and changes nothing, also on a Mac where the
+packages are still missing; `--verbose` also lists what was already fine
 (by default only changes, warnings and errors are printed); `--help` lists the options.
 
 ## Updating a Mac

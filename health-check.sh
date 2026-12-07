@@ -39,9 +39,8 @@ CONFIG="$HOME/.config"
 EXPECTED_COMMANDS="fish stow tmux nvim tree-sitter lazygit delta mergiraf bat eza fd fzf rg zoxide
   yazi ya ffmpeg magick pdftoppm resvg 7zz pyenv jq git hs"
 
-# Paths in ~ that must resolve into the repo
-LINKED_PATHS=".config/fish .config/omf .config/shell .config/tmux .config/nvim .config/hammerspoon
-  .config/git .config/ghostty .config/lazygit .config/bat .config/yazi .claude/settings.json .claude/CLAUDE.md
+# Files in ~ that must resolve into the repo (the folders come from linked_folders)
+LINKED_FILES=".claude/settings.json .claude/CLAUDE.md
   .claude/claude-announce.sh .claude/claude-fleet.sh .claude/claude-menu.sh
   .claude/claude-guard.sh .claude/guard-ask .claude/guard-deny
   .claude/claude-readonly.sh .claude/readonly-allow .claude/readonly-deny
@@ -263,7 +262,7 @@ check_stow() {
 
 check_linked_paths() {
   local bad="" p real
-  for p in $LINKED_PATHS; do
+  for p in $(linked_folders) $LINKED_FILES; do
     real="$(cd "$HOME" && realpath "$p" 2>/dev/null)"
     case "$real" in
       "$DOT"/*) ;;

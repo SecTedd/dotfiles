@@ -1,5 +1,5 @@
-# lib/common.sh: helpers shared by setup.sh and health-check.sh.
-# Source it, don't run it. macOS /bin/bash 3.2 compatible.
+# lib/common.sh: helpers shared by setup.sh, health-check.sh and macos.sh.
+# Source it after setting DOT (the repo), don't run it. macOS /bin/bash 3.2 compatible.
 
 # Colors only on a terminal
 if [ -t 1 ]; then
@@ -42,7 +42,10 @@ text() { flush_section; printf '  %s\n' "$1"; }
 line() { text "$1$2$C_RESET $3"; }
 
 ok()      { PASS=$((PASS + 1)); if [ "$VERBOSE" -eq 1 ]; then line "$C_GREEN" "✓" "$1"; fi; }
-did()     { CHANGES=$((CHANGES + 1)); line "$C_GREEN" "✓" "$1"; }
+did() {
+  CHANGES=$((CHANGES + 1))
+  if [ "${DRY:-0}" -eq 1 ]; then line "$C_DIM" "○" "$1 (dry run: not done)"; else line "$C_GREEN" "✓" "$1"; fi
+}
 warn()    { WARNS=$((WARNS + 1)); line "$C_YELLOW" "!" "$1"; }
 fail()    { FAILS=$((FAILS + 1)); line "$C_RED" "✘" "$1"; }
 info()    { text "$C_DIM$INFO_GLYPH $1$C_RESET"; }
@@ -50,6 +53,12 @@ detail()  { flush_section; printf '%s' "$1" | sed "s/^/      ${C_DIM}/;s/\$/${C_
 summary() { printf '\n%s%d passed%s, %s%d warnings%s, %s%d failed%s\n' "$C_GREEN" "$PASS" "$C_RESET" "$C_YELLOW" "$WARNS" "$C_RESET" "$C_RED" "$FAILS" "$C_RESET"; }
 
 has() { command -v "$1" >/dev/null 2>&1; }
+
+# The folders the repo links whole into ~/.config: every folder in its .config/
+linked_folders() {
+  local dir
+  for dir in "$DOT"/.config/*/; do printf '.config/%s\n' "$(basename "$dir")"; done
+}
 
 # check <description> <command...>: ok if the command succeeds, fail otherwise
 check() { local d=$1; shift; if "$@" >/dev/null 2>&1; then ok "$d"; else fail "$d"; fi; }
