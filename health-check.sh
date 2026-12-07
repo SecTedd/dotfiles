@@ -1094,10 +1094,10 @@ check_claude_scripts() {
   fi
 
   local line
-  line="$(printf '%s' '{"workspace":{"current_dir":"/tmp/x"},"model":{"display_name":"Test"}}' \
+  line="$(printf '%s' '{"workspace":{"current_dir":"/tmp/x"},"model":{"display_name":"Test"},"effort":{"level":"high"}}' \
     | bash "$HOME/.claude/statusline-command.sh" 2>&1)"
-  if printf '%s' "$line" | grep -q 'Test'; then
-    ok "statusline script renders"
+  if printf '%s' "$line" | grep -q 'Test.*high'; then
+    ok "statusline script renders model and effort"
   else
     fail "statusline script output unexpected:"
     detail "$line"
