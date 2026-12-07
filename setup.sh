@@ -261,10 +261,21 @@ step_prerequisites() {
   fi
 }
 
+# A copy of the font installed by hand blocks the cask: brew won't replace font files that
+# differ from its own, and `brew bundle` stops at that point
+FONT_BY_HAND="RobotoMono Nerd Font is installed by hand (~/Library/Fonts/RobotoMonoNerdFont*), and the Homebrew cask won't replace it: remove those files, then run setup.sh again"
+font_blocks_cask() {
+  font_files_present && ! brew list --cask font-roboto-mono-nerd-font >/dev/null 2>&1
+}
+
 step_packages() {
   if brew bundle check --no-upgrade --file "$DOT/Brewfile" >/dev/null 2>&1; then
     ok "everything installed"
     return
+  fi
+  if font_blocks_cask; then
+    [ $DRY -eq 1 ] || die "$FONT_BY_HAND"
+    warn "$FONT_BY_HAND"
   fi
   run brew bundle install --no-upgrade --file "$DOT/Brewfile" || die "brew bundle failed: fix the error above and re-run"
   did "installed"

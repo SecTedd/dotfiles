@@ -200,8 +200,6 @@ check_macos() {
 
 # ── Packages ──────────────────────────────────────────────────
 
-font_installed_by_hand() { ls "$HOME"/Library/Fonts/RobotoMonoNerdFont* >/dev/null 2>&1; }
-
 check_brewfile() {
   local bundle missing
   if bundle="$(brew bundle check --verbose --no-upgrade --file "$DOT/Brewfile" 2>&1)"; then
@@ -211,7 +209,7 @@ check_brewfile() {
   missing="$(printf '%s\n' "$bundle" | grep -E 'needs to be installed|not installed')"
   local others_missing
   others_missing="$(printf '%s\n' "$missing" | grep -vc 'font-roboto-mono-nerd-font')"
-  if [ "$others_missing" -eq 0 ] && font_installed_by_hand; then
+  if [ "$others_missing" -eq 0 ] && font_files_present; then
     warn "RobotoMono Nerd Font installed by hand, not via the Homebrew cask (works the same)"
   else
     fail "Brewfile packages missing:"
@@ -232,7 +230,7 @@ check_commands() {
 }
 
 check_font() {
-  if font_installed_by_hand || brew list --cask font-roboto-mono-nerd-font >/dev/null 2>&1; then
+  if font_files_present || brew list --cask font-roboto-mono-nerd-font >/dev/null 2>&1; then
     ok "RobotoMono Nerd Font installed"
   else
     fail "RobotoMono Nerd Font missing (icons won't render)"

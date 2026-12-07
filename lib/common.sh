@@ -17,6 +17,9 @@ nerd_font_installed() {
 }
 if nerd_font_installed; then INFO_GLYPH=$'\xf3\xb0\x8b\xbd'; else INFO_GLYPH=i; fi # nf-md-information_outline
 
+# The Brewfile's font files are there, from the cask or by hand (brew tells them apart)
+font_files_present() { ls "$HOME"/Library/Fonts/RobotoMonoNerdFont* >/dev/null 2>&1; }
+
 VERBOSE=0
 PASS=0
 WARNS=0
