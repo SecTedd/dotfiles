@@ -83,7 +83,7 @@ APPLE_ICON=$'\xef\x85\xb9'    # U+F179, the first glyph of the fish prompt
 
 # ── Helpers ───────────────────────────────────────────────────
 
-TMP="$(mktemp -d)"
+TMP="$(mktemp -d)" || no_temp_dir
 PROBE="healthcheck-$$" # socket name of the throwaway tmux server
 PROBE_SOCKET="${TMUX_TMPDIR:-/tmp}/tmux-$(id -u)/$PROBE"
 
@@ -430,15 +430,25 @@ check_zsh_environment() {
   fi
 }
 
+# The interactive zsh with its cache in the temp dir: it reports its history file and
+# leaves its errors in zsh.err
+zsh_fallback_report() {
+  XDG_CACHE_HOME="$TMP/cache" TERM=xterm-256color \
+    /bin/zsh -i -c 'print -r -- "HISTFILE=${HISTFILE-none}"' 2>"$TMP/zsh.err"
+}
+
 check_zsh_fallback() {
-  local errors
-  errors="$(TERM=xterm-256color /bin/zsh -i -c exit 2>&1 >/dev/null)"
+  local report errors
+  report="$(zsh_fallback_report)"
+  errors="$(cat "$TMP/zsh.err")"
   if [ -z "$errors" ]; then
     ok "zsh fallback (.zshrc) starts without errors"
   else
     fail "zsh -i prints errors:"
     detail "$errors"
   fi
+  check "zsh fallback keeps no history file (macOS would write ~/.zsh_history)" has_line "$report" HISTFILE=none
+  check "zsh fallback saves its completion cache (compinit dump)" test -s "$TMP/cache/zsh/zcompdump"
 }
 
 # ── fish ──────────────────────────────────────────────────────
@@ -1433,7 +1443,8 @@ check_claude_prompt_editor() {
   other_pane="$(stand_in_pane)"
   fake_claude_session "$claude_pane"
   chosen="$(CLAUDE_SESSIONS_DIR="$TMP/sessions" TMUX="$PROBE_SOCKET,0,0" bash "$HOME/.claude/claude-menu.sh" --choose "$shell_pane")"
-  report="$(CLAUDE_SESSIONS_DIR="$TMP/sessions" TMUX="$PROBE_SOCKET,0,0" TMUX_PANE="$shell_pane" OTHER_PANE="$other_pane" with_timeout 20 \
+  report="$(CLAUDE_SESSIONS_DIR="$TMP/sessions" TMUX="$PROBE_SOCKET,0,0" TMUX_PANE="$shell_pane" OTHER_PANE="$other_pane" \
+    XDG_STATE_HOME="$TMP/state" NVIM_LOG_FILE="$TMP/nvim.log" with_timeout 20 \
     nvim --headless --clean --listen "$TMP/nvim.sock" --cmd "set rtp+=$CONFIG/nvim" -c 'lua local prompt = require("config.claude_prompt")
       local function say(key, value) io.stdout:write(key .. "=" .. tostring(value) .. "\n") end
       local function listed() return #vim.fn.getbufinfo({ buflisted = 1 }) end
@@ -1480,7 +1491,7 @@ check_claude_prompt_hangup() {
   local claude_pane editor_pane
   claude_pane="$(stand_in_pane)"
   editor_pane="$(tp split-window -d -P -F '#{pane_id}' \
-    "nvim --clean --cmd 'set rtp+=$CONFIG/nvim' -c 'lua require(\"config.claude_prompt\").setup()' -c 'ClaudePrompt $claude_pane'")"
+    "XDG_STATE_HOME=$TMP/state NVIM_LOG_FILE=$TMP/nvim.log nvim --clean --cmd 'set rtp+=$CONFIG/nvim' -c 'lua require(\"config.claude_prompt\").setup()' -c 'ClaudePrompt $claude_pane'")"
   if ! peer_becomes "$claude_pane" "$editor_pane"; then
     fail "prompt editor: nvim in a pane did not pair with its Claude pane (peer: $(peer_of_pane "$claude_pane"))"
     tp kill-pane -t "$editor_pane"
@@ -1534,7 +1545,7 @@ client_reaches() {
 # session and pane
 check_claude_fleet_click() {
   local target=$1 client_pane rows i
-  tp new-session -d -s fleet-clicker
+  tp new-session -d -s fleet-clicker 'sleep 120'
   tp set -t fleet-clicker status-left "$(fleet_raw)"
   tp set -t fleet-clicker status-right ""
   client_pane="$(tp split-window -d -t probe -P -F '#{pane_id}' "env -u TMUX tmux -L $PROBE attach -t fleet-clicker")"
@@ -1555,7 +1566,7 @@ check_claude_fleet_click() {
 
 check_claude_fleet() {
   local target all narrow raw
-  target="$(tp new-session -d -P -F '#{pane_id}' -s fleet-target)"
+  target="$(tp new-session -d -P -F '#{pane_id}' -s fleet-target 'sleep 120')"
   fake_fleet "$target"
   all="$(fleet_segment)"
   narrow="$(fleet_segment 1)"

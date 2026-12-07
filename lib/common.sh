@@ -66,6 +66,13 @@ linked_folders() {
 # check <description> <command...>: ok if the command succeeds, fail otherwise
 check() { local d=$1; shift; if "$@" >/dev/null 2>&1; then ok "$d"; else fail "$d"; fi; }
 
+# setup.sh and health-check.sh work in a temp folder; without one they stop instead of
+# writing to paths that start at / (usage: TMP="$(mktemp -d)" || no_temp_dir)
+no_temp_dir() {
+  printf '%s: no temp folder (mktemp -d failed; running in a sandbox?)\n' "${0##*/}" >&2
+  exit 1
+}
+
 # Run a command with a hard timeout in seconds (macOS has no `timeout`)
 with_timeout() { local s=$1; shift; perl -e 'alarm shift; exec @ARGV' "$s" "$@"; }
 

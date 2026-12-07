@@ -86,7 +86,7 @@ print_help() { sed -n '2,/^$/p' "$0" | sed 's/^# \{0,1\}//'; }
 
 # ── Helpers ───────────────────────────────────────────────────
 
-TMP="$(mktemp -d)"
+TMP="$(mktemp -d)" || no_temp_dir
 trap 'rm -rf "${TMP:?}"' EXIT
 export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_ENV_HINTS=1
 
