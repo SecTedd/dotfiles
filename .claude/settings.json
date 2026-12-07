@@ -161,7 +161,10 @@
   },
   "effortLevel": "high",
   "modelSettings": {
-    "claude-opus-5-5": {
+    "opus": {
+      "effortLevel": "medium"
+    },
+    "fable": {
       "effortLevel": "high"
     }
   },
