@@ -4,10 +4,11 @@
 # POSIX sh only. Safe to load repeatedly: PATH entries are moved, never duplicated.
 
 # Put a directory at the front (or back) of PATH, removing an earlier copy.
-# A directory that doesn't exist on this Mac is skipped.
+# One that doesn't exist yet goes on too: fish hands this PATH on to its child
+# shells (tmux panes), so a tool installed later must already be on it.
 _path_remove() { PATH=$(printf '%s' ":$PATH:" | sed "s#:$1:#:#g; s#^:##; s#:\$##"); }
-path_prepend() { [ -d "$1" ] || return 0; _path_remove "$1"; PATH="$1${PATH:+:$PATH}"; }
-path_append() { [ -d "$1" ] || return 0; _path_remove "$1"; PATH="${PATH:+$PATH:}$1"; }
+path_prepend() { _path_remove "$1"; PATH="$1${PATH:+:$PATH}"; }
+path_append() { _path_remove "$1"; PATH="${PATH:+$PATH:}$1"; }
 
 export XDG_CONFIG_HOME="$HOME/.config"
 export EDITOR="nvim"
@@ -22,9 +23,8 @@ path_prepend "/opt/homebrew/sbin"
 path_prepend "/opt/homebrew/bin"
 
 # pyenv: shims on PATH (fish additionally loads `pyenv init` for `pyenv shell`).
-# The shims folder appears with the first `pyenv install`; until then it's skipped.
+# pyenv itself comes from Homebrew (Brewfile), so ~/.pyenv/bin is not needed.
 export PYENV_ROOT="$HOME/.pyenv"
-path_prepend "$PYENV_ROOT/bin"
 path_prepend "$PYENV_ROOT/shims"
 
 # nvm: put the default Node version on PATH without loading the slow nvm.sh.
@@ -52,13 +52,14 @@ if [ -r "$NVM_DIR/alias/default" ]; then
 fi
 
 # Rust: rustup's toolchain commands. rustup is installed with --no-modify-path,
-# so this is the one place that puts them on PATH (nothing to do without Rust)
+# so this is the one place that puts them on PATH
 path_prepend "$HOME/.cargo/bin"
 
 path_prepend "$HOME/.local/bin"
 
-# Docker Desktop's CLI folder in its "User" install mode (its "System" mode links
-# the tools into /usr/local/bin and leaves this folder empty)
+# Docker Desktop's CLI folder: Docker links its tools here on its first start.
+# Set its "System" install mode (Settings → Advanced), or it writes this folder
+# into the shell profiles (.zprofile, config.fish) in the repo
 path_append "$HOME/.docker/bin"
 
 # npm: only install package versions that are at least 7 days old (supply-chain

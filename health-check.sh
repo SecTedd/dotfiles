@@ -399,8 +399,30 @@ check_environment() {
   ls "$HOME/.nvm/versions/node/"v* >/dev/null 2>&1 && NODE_INSTALLED=1
   [ $NODE_INSTALLED -eq 1 ] || warn "no Node via nvm yet: nvm install --lts (Node checks below are skipped)"
 
+  check_env_sh_tool_folders
   check_zsh_environment
   check_zsh_fallback
+}
+
+# env.sh's PATH for a home folder with no tools installed, one folder per line
+env_sh_path_without_tools() {
+  env -i HOME="$TMP/no-tools" sh -c '. "$1"; printf "%s\n" "$PATH" | tr : "\n"' \
+    sh "$CONFIG/shell/env.sh"
+}
+
+# fish hands env.sh's PATH on to its child shells (tmux panes): a tool installed later
+# must already be on it
+check_env_sh_tool_folders() {
+  local path_lines bad="" folder
+  path_lines="$(env_sh_path_without_tools)"
+  for folder in .pyenv/shims .cargo/bin .local/bin .docker/bin; do
+    has_line "$path_lines" "$TMP/no-tools/$folder" || bad="$bad ~/$folder"
+  done
+  if [ -z "$bad" ]; then
+    ok "env.sh puts tool folders on PATH before they exist (fish's saved PATH stays valid)"
+  else
+    fail "env.sh leaves out tool folders that don't exist yet:$bad"
+  fi
 }
 
 # Claude Code's Bash tool runs a non-interactive zsh; its environment comes from .zshenv alone
