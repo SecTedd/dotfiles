@@ -66,8 +66,9 @@ that it changed no file in the repo.
 | `setup.sh` | New Mac / update: everything after `git clone` (see above) |
 | `health-check.sh` | Read-only check that everything is installed, linked and working |
 | `macos.sh` | The macOS preferences, one `defaults` line each; `setup.sh` runs it last (see Notes) |
-| `macos/` | The nested preferences kept whole: system keyboard shortcuts, keyboard layouts (`macos.sh --save`) |
+| `macos/` | The nested preferences, only the entries this setup sets: system keyboard shortcuts, keyboard layouts (`macos.sh --save`) |
 | `lib/common.sh` | Output helpers shared by the scripts |
+| `lib/nested.jq` | What a file in `macos/` changes on a Mac (`macos.sh`, self-tested by the health check) |
 | `templates/` | Starting points for the local files (`setup.sh` copies them if missing) |
 | `Brewfile` | Homebrew packages (`brew bundle`) |
 | `.config/shell/env.sh` | Shared environment for fish and zsh: PATH (Homebrew, pyenv, nvm's default Node, rustup's toolchain and Docker Desktop's CLI folder when present), EDITOR, npm settings |
@@ -219,10 +220,15 @@ also searchable by name: `ctrl l`, `cmd`, `enter`), `⌃J`/`⌃K` move, `⏎` or
   screen, dark mode and dark icons, Dock hidden with ⌘Tab on every display and no hot corners,
   tiled windows without margins, menu bar items without spacing, Finder's path and status bar.
   One `defaults` line each, read before written; `setup.sh` runs it last. The system keyboard
-  shortcuts and the keyboard layouts are nested values kept whole in `macos/`: change them in
-  System Settings, `./macos.sh --save`, commit (the health check warns while this Mac and the
-  files differ). Most values apply at the next login, nothing logs you out; the screen zoom
-  lines need Full Disk Access for the terminal.
+  shortcuts and the keyboard layouts are nested values with a file each in `macos/` that names
+  only what this setup sets: those shortcuts field by field, those layouts. Only that is
+  compared and written; every other shortcut and layout on the Mac stays (`lib/nested.jq`, the
+  health check self-tests it). To take on a shortcut: change it in System Settings,
+  `./macos.sh --save <its number>` (the entry that changed in
+  `defaults read com.apple.symbolichotkeys`, before and after), commit; `--save` alone refreshes
+  what the files name. The health check warns while this Mac and the files differ. Most values
+  apply at the next login, nothing logs you out; the screen zoom lines need Full Disk Access
+  for the terminal.
 - Rust is a per-Mac install, not a Brewfile entry: rustup with `--no-modify-path`, so it writes
   into none of the shell files here; `env.sh` puts `~/.cargo/bin` on PATH when it exists, fish
   brings the `cargo` and `rustup` completions itself, the guard asks before `cargo add` and
