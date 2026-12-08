@@ -946,6 +946,57 @@ check_nvim_umlaut_keys() {
   fi
 }
 
+# ö ä Ö Ä also name the bracket text objects and surroundings (lua/plugins/umlaut_keys.lua).
+# With the real config and its plugins, every command is typed with the umlaut and with the
+# bracket: mode, cursor and text must come out the same. The surroundings are copies of
+# mini.surround's own entries, so a copy that has drifted from the plugin fails here.
+check_nvim_umlaut_objects() {
+  local out
+  out="$(cd "$TMP" && XDG_STATE_HOME="$TMP/state" XDG_CACHE_HOME="$TMP/cache" NVIM_LOG_FILE="$TMP/nvim.log" \
+    with_timeout 30 nvim --headless -i NONE --cmd "$NVIM_HOOK" \
+    -c 'lua require("lazy").load({ plugins = { "mini.ai", "mini.surround" } })
+      local LINE = "x = { a: [ 1, 2, (3, word) ], b: [5, 6] }"
+      local AT_START, IN_LIST, IN_PARENS = 1, 12, 22
+      local BRACKET_OF = { ["ö"] = "[", ["ä"] = "]", ["Ö"] = "{", ["Ä"] = "}" }
+      local COMMANDS = {
+        [AT_START] = { "dinö", "cinÖx<Esc>" },
+        [IN_LIST] = { "diö", "daö", "diä", "daä", "diÖ", "daÖ", "diÄ", "daÄ", "ciäx<Esc>", "viöd",
+          "gsdö", "gsdä", "gsdÖ", "gsdÄ", "gsrö)", "gsrä)", "gsrÖ)", "gsrÄ)", "gsfä", "gsFö" },
+        [IN_PARENS] = { "gsr)ö", "gsr)ä", "gsr)Ö", "gsr)Ä", "gsaiwö", "gsaiwä", "gsaiwÖ", "gsaiwÄ" },
+      }
+      local played = 0
+      local function say(key, value) io.stdout:write(key .. "=" .. tostring(value) .. "\n") end
+      local function type_keys(typed) vim.api.nvim_feedkeys(vim.keycode(typed), "mx", false) end
+      local function with_brackets(typed)
+        for umlaut, bracket in pairs(BRACKET_OF) do typed = typed:gsub(umlaut, bracket) end
+        return typed
+      end
+      local function state_after(column, typed)
+        vim.api.nvim_buf_set_lines(0, 0, -1, false, { LINE })
+        vim.fn.cursor(1, column)
+        type_keys(typed)
+        local state = { vim.fn.mode(), vim.fn.getpos("."), vim.api.nvim_get_current_line() }
+        type_keys("<Esc>")
+        return vim.json.encode(state)
+      end
+      for column, commands in pairs(COMMANDS) do
+        local untouched = state_after(column, "")
+        for _, typed in ipairs(commands) do
+          local wanted = state_after(column, with_brackets(typed))
+          if wanted == untouched then say("NO_EFFECT", with_brackets(typed)) end
+          if state_after(column, typed) ~= wanted then say("DIFFERENT", typed) end
+          played = played + 1
+        end
+      end
+      say("PLAYED", played)' -c 'qa!' 2>&1)"
+  if [ -n "$(value_of "$out" PLAYED)" ] && ! printf '%s\n' "$out" | grep -qE '^(NO_EFFECT|DIFFERENT)=|E[0-9]+:'; then
+    ok "nvim: ö ä Ö Ä name the same text objects and surroundings as [ ] { } ($(value_of "$out" PLAYED) commands typed both ways)"
+  else
+    fail "nvim umlaut text objects and surroundings (lua/plugins/umlaut_keys.lua) self-test:"
+    detail "$out"
+  fi
+}
+
 check_neovim() {
   check_nvim_lua_syntax
   check "nvim >= 0.11 (LazyVim requirement)" nvim --headless --clean -c 'if has("nvim-0.11") | qa | else | cq | endif'
@@ -956,6 +1007,7 @@ check_neovim() {
   fi
   check_nvim_lockfile
   check_nvim_startup
+  check_nvim_umlaut_objects
 }
 
 # ── Hammerspoon ───────────────────────────────────────────────

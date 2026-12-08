@@ -178,9 +178,13 @@ also searchable by name: `ctrl l`, `cmd`, `enter`), `⌃J`/`⌃K` move, `⏎` or
 - nvim on a German keyboard: `ö` `ä` `Ö` `Ä` stand in for `[` `]` `{` `}`, which sit behind
   Option there (`äd` next problem, `öö`, `dÄ`). Each is one recursive mapping in normal, visual
   and operator-pending mode (`nvim/lua/config/keymaps.lua`), so every bracket mapping follows,
-  also the ones a plugin adds later. The brackets themselves keep working, and an umlaut typed
-  as text stays an umlaut: in insert mode, in a search, and as the target of `f` `t` `r` or of
-  a text object (`cib` and `ciB` reach the nearest brackets and braces without Option).
+  also the ones a plugin adds later. Text objects and surroundings take the four keys as names
+  too (`ciö`, `daÄ`, `gsdö`, `gsaiwä`): mini.ai and mini.surround read that key themselves, so
+  `nvim/lua/plugins/umlaut_keys.lua` tells them, mini.ai by pointing at its bracket objects,
+  mini.surround with a copy of its four bracket entries (it offers no pointer; the health check
+  types both keys and fails when the copy has drifted). The brackets themselves keep working,
+  and an umlaut typed as text stays an umlaut: in insert mode, in a search, and as the target
+  of `f` `t` `r`.
 - tmux windows without the prefix: `Ctrl-Tab` toggles to the last window, `Ctrl-Shift-Tab` pops
   a menu of the windows (`tmux/window-menu.sh`, 1-9 picks), `⌘1`-`⌘9` jump to a window. Ghostty
   sends these keys to tmux as extended keys (`config.ghostty`), so its own tabs lose them.
