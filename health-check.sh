@@ -210,7 +210,7 @@ check_brewfile() {
   local others_missing
   others_missing="$(printf '%s\n' "$missing" | grep -vc 'font-roboto-mono-nerd-font')"
   if [ "$others_missing" -eq 0 ] && font_files_present; then
-    warn "RobotoMono Nerd Font installed by hand, not via the Homebrew cask (works the same)"
+    warn "RobotoMono Nerd Font installed by hand, not via the Homebrew cask (icons work; setup.sh stops until those files are removed)"
   else
     fail "Brewfile packages missing:"
     detail "$missing"
