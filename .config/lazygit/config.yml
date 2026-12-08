@@ -38,3 +38,9 @@ git:
     - command: delta --{{colorScheme}} --paging=never
     - type: rawGit # plain git diff as a fallback, switch with `|`
       name: default
+keybinding:
+  universal: # German layout: ö ä Ö Ä work next to [ ] { }, which sit behind Option
+    prevTab: ["[", "ö"]
+    nextTab: ["]", "ä"]
+    decreaseContextInDiffView: ["{", "Ö"]
+    increaseContextInDiffView: ["}", "Ä"]

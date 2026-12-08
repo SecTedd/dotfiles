@@ -1,0 +1,9 @@
+# German layout: ö ä Ö Ä work next to [ ] { }, which sit behind Option. Prepended to the
+# default keys, which all stay.
+[mgr]
+prepend_keymap = [
+  { on = "ö", run = "tab_switch -1 --relative", desc = "Switch to previous tab" },
+  { on = "ä", run = "tab_switch 1 --relative", desc = "Switch to next tab" },
+  { on = "Ö", run = "tab_swap -1", desc = "Swap current tab with previous tab" },
+  { on = "Ä", run = "tab_swap 1", desc = "Swap current tab with next tab" },
+]

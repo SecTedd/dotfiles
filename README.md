@@ -185,6 +185,9 @@ also searchable by name: `ctrl l`, `cmd`, `enter`), `⌃J`/`⌃K` move, `⏎` or
   types both keys and fails when the copy has drifted). The brackets themselves keep working,
   and an umlaut typed as text stays an umlaut: in insert mode, in a search, and as the target
   of `f` `t` `r`.
+- The same four keys in lazygit (`ö` `ä` switch the tabs of a panel, `Ö` `Ä` change the diff
+  context; `keybinding` in `lazygit/config.yml`) and in yazi (`ö` `ä` switch tabs, `Ö` `Ä` swap
+  them; `yazi/keymap.toml`), in both next to the brackets.
 - tmux windows without the prefix: `Ctrl-Tab` toggles to the last window, `Ctrl-Shift-Tab` pops
   a menu of the windows (`tmux/window-menu.sh`, 1-9 picks), `⌘1`-`⌘9` jump to a window. Ghostty
   sends these keys to tmux as extended keys (`config.ghostty`), so its own tabs lose them.
