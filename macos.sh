@@ -136,10 +136,16 @@ set_values() {
 
 # The values travel as JSON; lib/nested.jq decides what a file changes
 
-# This Mac's value of <domain> <key>; null when it was never written
+key_written() { defaults read "$1" "$2" >/dev/null 2>&1; }
+
+# This Mac's value of <domain> <key>; null when it was never written. Fails when the key is
+# there but can't be read as JSON: taken for null, a file would replace all of it
 live_json() {
-  defaults export "$1" - 2>/dev/null | plutil -extract "$2" json -o - - 2>/dev/null || echo null
+  key_written "$1" "$2" || { echo null; return; }
+  defaults export "$1" - 2>/dev/null | plutil -extract "$2" json -o - - 2>/dev/null
 }
+
+unreadable() { fail "$1: this Mac's value can't be read as JSON, left as it is"; }
 
 file_json() { plutil -convert json -o - "$1"; }
 
@@ -153,7 +159,7 @@ to_xml() { plutil -convert xml1 -o - -; }
 
 save_nested() {
   local domain=$1 key=$2 file="$NESTED_DIR/$2.plist" live wanted=null unknown xml
-  live="$(live_json "$domain" "$key")"
+  live="$(live_json "$domain" "$key")" || { unreadable "$key"; return; }
   if [ -f "$file" ] && ! wanted="$(file_json "$file")"; then
     fail "macos/$key.plist is not a valid plist"
     return
@@ -196,7 +202,7 @@ set_nested() {
     warn "macos/$key.plist missing (./macos.sh --save <shortcut number> writes it)"
     return
   fi
-  live="$(live_json "$domain" "$key")"
+  live="$(live_json "$domain" "$key")" || { unreadable "$key"; return; }
   if ! wanted="$(file_json "$file")" || ! missing="$(nested 'unset_text($live; $wanted)' "$live" "$wanted")"; then
     fail "macos/$key.plist could not be compared with this Mac (not a valid plist?)"
     return
