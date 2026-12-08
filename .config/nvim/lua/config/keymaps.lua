@@ -12,6 +12,17 @@ for key, side in pairs({ h = "left", j = "down", k = "up", l = "right" }) do
   map("n", "<C-" .. key .. ">", function() require("config.tmux_navigate").go(key) end, { desc = "Window / tmux pane " .. side })
 end
 
+-- German layout: [ ] { } sit behind Option, so ö ä Ö Ä stand in for them. Recursive, so every
+-- mapping on a bracket follows, also the ones a plugin adds later. The second key of [[ ]] [{ ...
+-- is spelled out: the built-in commands read it without looking at mappings.
+local function stand_in(keys)
+  for umlaut, bracket in pairs(keys) do
+    map({ "n", "x", "o" }, umlaut, bracket, { remap = true, desc = "Same as " .. bracket })
+  end
+end
+stand_in({ ["ö"] = "[", ["ä"] = "]", ["Ö"] = "{", ["Ä"] = "}" })
+stand_in({ ["[ö"] = "[[", ["[ä"] = "[]", ["]ö"] = "][", ["]ä"] = "]]", ["[Ö"] = "[{", ["]Ä"] = "]}" })
+
 -- Keyboard scrolling (Hammerspoon ⌃⌥⌘ J/K, see ~/.config/hammerspoon/modules/scroll.lua) sends
 -- Alt+wheel: scroll the current window by 3 lines, not the one under the mouse.
 -- The real mouse wheel is unchanged.

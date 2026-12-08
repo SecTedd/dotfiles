@@ -902,9 +902,54 @@ check_nvim_startup() {
   fi
 }
 
+# ö ä Ö Ä stand in for [ ] { } (lua/config/keymaps.lua). In a plain nvim with only that file,
+# every command is typed into a scratch buffer with the umlauts and with the real keys: mode,
+# selection, cursor and text must come out the same, and the real keys must do something.
+check_nvim_umlaut_keys() {
+  local out
+  out="$(cd "$TMP" && XDG_STATE_HOME="$TMP/state" NVIM_LOG_FILE="$TMP/nvim.log" with_timeout 20 \
+    nvim --headless --clean --cmd "set rtp+=$CONFIG/nvim" -c 'lua require("config.keymaps")
+      local TEXT = { "first", "", "{", "  call(list[1], { key = (1 + 2) })", "}", "", "{", "  second", "}", "", "last" }
+      local INSIDE = { 4, 28 }
+      local BRACKET_OF = { ["ö"] = "[", ["ä"] = "]", ["Ö"] = "{", ["Ä"] = "}" }
+      local COMMANDS = { "Ö", "Ä", "2Ä", "öö", "ää", "öä", "äö", "öÖ", "äÄ", "ö(", "ä)", "ä<Space>",
+        "dÄ", "dää", "döÖ", "vÖ", "väÄ" }
+      local function say(key, value) io.stdout:write(key .. "=" .. tostring(value) .. "\n") end
+      local function type_keys(typed) vim.api.nvim_feedkeys(vim.keycode(typed), "mx", false) end
+      local function with_brackets(typed)
+        for umlaut, bracket in pairs(BRACKET_OF) do typed = typed:gsub(umlaut, bracket) end
+        return typed
+      end
+      local function state_after(typed)
+        vim.api.nvim_buf_set_lines(0, 0, -1, false, TEXT)
+        vim.api.nvim_win_set_cursor(0, INSIDE)
+        type_keys(typed)
+        local state = { vim.fn.mode(), vim.fn.getpos("v"), vim.fn.getpos("."), vim.api.nvim_buf_get_lines(0, 0, -1, false) }
+        type_keys("<Esc>")
+        return vim.json.encode(state)
+      end
+      local untouched = state_after("")
+      for _, typed in ipairs(COMMANDS) do
+        local wanted = state_after(with_brackets(typed))
+        if wanted == untouched then say("NO_EFFECT", with_brackets(typed)) end
+        if state_after(typed) ~= wanted then say("DIFFERENT", typed) end
+      end
+      state_after("oöäÖÄ")
+      say("TYPED", vim.trim(vim.api.nvim_get_current_line()))
+      say("PLAYED", #COMMANDS)' -c 'qa!' 2>&1)"
+  if has_line "$out" 'TYPED=öäÖÄ' && [ -n "$(value_of "$out" PLAYED)" ] \
+      && ! printf '%s\n' "$out" | grep -qE '^(NO_EFFECT|DIFFERENT)='; then
+    ok "nvim: ö ä Ö Ä do what [ ] { } do ($(value_of "$out" PLAYED) commands typed both ways) and stay text in insert mode"
+  else
+    fail "nvim umlaut keys (lua/config/keymaps.lua) self-test:"
+    detail "$out"
+  fi
+}
+
 check_neovim() {
   check_nvim_lua_syntax
   check "nvim >= 0.11 (LazyVim requirement)" nvim --headless --clean -c 'if has("nvim-0.11") | qa | else | cq | endif'
+  check_nvim_umlaut_keys
   if [ ! -d "$NVIM_DATA/lazy.nvim" ]; then
     warn "nvim plugins not installed yet: start nvim once (it installs lazy.nvim and the plugins from lazy-lock.json)"
     return
