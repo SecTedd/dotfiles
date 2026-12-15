@@ -44,6 +44,8 @@
 ^uv +(tree|--version)( |$)
 ^rustup +(show|which|check|toolchain +list|component +list|target +list)( |$)
 ^cargo +(--list|search|locate-project|pkgid)( |$)
+^go +env( +(-json|-changed|[A-Z][A-Z0-9_]*))*$
+^go +doc( +(-all|-c|-cmd|-ex|-short|-src|-u|[^-[:space:]]\S*))*$
 ^(nvm +(ls|list|current|which|version|--version|ls-remote)|pyenv +(versions|version|which|whence|root|prefix|--version|version-name|global$|local$|shell$))( |$)
 ^(docker +(ps|images|logs|inspect|version|info|top|port|diff|history)|kubectl +(get|describe|logs|version|explain|api-resources|top|config +(view|current-context|get-contexts)))( |$)
 ^just +(--list|-l|--summary|--show|-s|--dump|--variables|--groups|--help|-h)( |$)

@@ -251,14 +251,16 @@ also searchable by name: `ctrl l`, `cmd`, `enter`), `⌃J`/`⌃K` move, `⏎` or
   into none of the shell files here; `env.sh` puts `~/.cargo/bin` on PATH when it exists, fish
   brings the `cargo` and `rustup` completions itself, the guard asks before `cargo add` and
   rustup's downloads, and read-only mode lets the harmless `rustup show`-style queries through.
-- Go comes from the Brewfile, because nvim's Go extra builds gopls, gofumpt and delve with it on
-  every Mac. `env.sh` sets `GOTOOLCHAIN=local`: the go command stops with an error when a
-  project wants a newer Go instead of downloading one, and `brew upgrade` is the way to get it.
-  `~/go/bin` is on PATH for tools from `go install`; the guard asks before `go install`,
-  `go get` and `go run` with a `package@version`. `GOPRIVATE` names my GitHub account: its
-  modules come straight from GitHub, so the private ones work and their paths stay away from
-  Go's public proxy and checksum database. Private modules on another host are added in
-  `env.local.sh` (see its template).
+- Go comes from the Brewfile, because nvim's Go extra builds gopls, goimports, gofumpt and delve
+  with it on every Mac. `env.sh` sets `GOTOOLCHAIN=local`: the go command stops with an error
+  when a project wants a newer Go instead of downloading one, and `brew upgrade` is the way to
+  get it. `~/go/bin` is on PATH for tools from `go install`; the guard asks before
+  `go install`, `go get` and `go run` with a `package@version`, and read-only mode lets
+  `go env` and `go doc` through (not `go env -w`, which writes, or `go doc -http`, which
+  downloads a server and starts it). `GOPRIVATE` names my GitHub account: its modules come
+  straight from GitHub, so the private ones work and their paths stay away from Go's public
+  proxy and checksum database. Private modules on another host are added in `env.local.sh`
+  (see its template).
 - fish loads `env.sh` once per process tree; children inherit the result. A login fish (every
   tmux pane) takes the PATH back from `__ENV_SH_PATH`, because fish's macOS login startup puts
   the system folders (`/etc/paths`) in front of Homebrew, nvm and pyenv.

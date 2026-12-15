@@ -1437,6 +1437,8 @@ allow	Bash	just --version
 allow	Bash	rustup show
 allow	Bash	cargo --list
 allow	Bash	go version
+allow	Bash	go env GOPATH GOMODCACHE
+allow	Bash	go doc -all encoding/json
 ask	Bash	python3 -c 'print(1)'
 ask	Bash	bash ~/dotfiles/health-check.sh
 ask	Bash	git fetch origin
@@ -1458,6 +1460,8 @@ deny	Bash	just --evaluate
 deny	Bash	cargo build
 deny	Bash	rustup update
 deny	Bash	go build ./...
+deny	Bash	go env -w GOPROXY=direct
+deny	Bash	go doc -http
 EOF
 }
 
