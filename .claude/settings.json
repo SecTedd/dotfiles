@@ -99,8 +99,7 @@
       "allowWrite": [
         "~/.npm",
         "~/.cache",
-        "~/Library/Caches",
-        "~/go/pkg"
+        "~/Library/Caches"
       ]
     },
     "credentials": {

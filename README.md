@@ -208,10 +208,11 @@ also searchable by name: `ctrl l`, `cmd`, `enter`), `⌃J`/`⌃K` move, `⏎` or
   the screen's usable frame (`hammerspoon/modules/windows/steps.lua`), so every monitor behaves
   the same.
 - Claude Code's own Bash sandbox is on (`sandbox` in `settings.json`): shell commands can write
-  only inside the project folder, a temp dir and the package caches (Go's module cache
-  `~/go/pkg` too, not `~/go/bin`, which is on PATH), reach only the allowed hosts (npm, PyPI,
-  GitHub, Bitbucket, crates.io, Go's module proxy and checksum database) and cannot read
-  `~/.ssh`, `~/.npmrc` and the other key files. Sandboxed commands run without a prompt; the
+  only inside the project folder, a temp dir and the package caches (nothing under `~/go`: a
+  module changed in Go's cache would be compiled into every later build, so a new Go module
+  is downloaded outside the sandbox), reach only the allowed hosts (npm, PyPI, GitHub,
+  Bitbucket, crates.io, Go's module proxy and checksum database) and cannot read `~/.ssh`,
+  `~/.npmrc` and the other key files. Sandboxed commands run without a prompt; the
   guard above is what still asks. The allowlist is locked (no per-command exceptions), so a
   command that needs more fails inside and Claude asks to run it unsandboxed, which always
   prompts. git over SSH runs outside the sandbox (a macOS limit): fetch and pull without a
@@ -253,10 +254,11 @@ also searchable by name: `ctrl l`, `cmd`, `enter`), `⌃J`/`⌃K` move, `⏎` or
 - Go comes from the Brewfile, because nvim's Go extra builds gopls, gofumpt and delve with it on
   every Mac. `env.sh` sets `GOTOOLCHAIN=local`: the go command stops with an error when a
   project wants a newer Go instead of downloading one, and `brew upgrade` is the way to get it.
-  `~/go/bin` is on PATH for tools from `go install`; the guard asks before `go install` and
-  `go get`. `GOPRIVATE` names my GitHub account: its modules come straight from GitHub, so the
-  private ones work and their paths stay away from Go's public proxy and checksum database.
-  Private modules on another host are added in `env.local.sh` (see its template).
+  `~/go/bin` is on PATH for tools from `go install`; the guard asks before `go install`,
+  `go get` and `go run` with a `package@version`. `GOPRIVATE` names my GitHub account: its
+  modules come straight from GitHub, so the private ones work and their paths stay away from
+  Go's public proxy and checksum database. Private modules on another host are added in
+  `env.local.sh` (see its template).
 - fish loads `env.sh` once per process tree; children inherit the result. A login fish (every
   tmux pane) takes the PATH back from `__ENV_SH_PATH`, because fish's macOS login startup puts
   the system folders (`/etc/paths`) in front of Homebrew, nvm and pyenv.

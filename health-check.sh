@@ -1336,6 +1336,7 @@ allow	cargo build --release
 allow	cargo test
 allow	go build ./...
 allow	go test ./...
+allow	go run ./cmd/app
 allow	echo just a test
 ask	npm install left-pad
 ask	uv python install 3.13
@@ -1345,6 +1346,7 @@ ask	rustup component add rust-analyzer
 ask	rustup update
 ask	go get example.com/tool
 ask	go install example.com/tool@latest
+ask	go run example.com/tool@latest
 ask	git push origin main
 ask	git -C /tmp/x push
 ask	git -C "/tmp/my repo" push --force-with-lease
@@ -1520,8 +1522,8 @@ check_claude_sandbox() {
   local bad=""
   claude_setting '.sandbox.enabled == true' || bad="$bad enabled"
   claude_setting '.sandbox.autoAllowBashIfSandboxed == true' || bad="$bad sandboxed-commands-prompt"
-  claude_setting '.sandbox.filesystem.allowWrite | index("~/.npm") != null and index("~/go/pkg") != null' || bad="$bad caches-writable"
-  claude_setting '.sandbox.filesystem.allowWrite | index("~/go") == null and index("~/go/bin") == null' || bad="$bad go-bin-writable"
+  claude_setting '.sandbox.filesystem.allowWrite | index("~/.npm") != null' || bad="$bad caches-writable"
+  claude_setting '.sandbox.filesystem.allowWrite | map(select(startswith("~/go"))) | length == 0' || bad="$bad go-folder-writable"
   claude_setting '.sandbox.network.allowedDomains | index("index.crates.io") != null and index("static.crates.io") != null' || bad="$bad allowed-domains"
   claude_setting '.sandbox.network.allowedDomains | index("proxy.golang.org") != null and index("sum.golang.org") != null' || bad="$bad go-module-hosts"
   claude_setting '.sandbox.network.strictAllowlist == true' || bad="$bad strict-allowlist"
@@ -1531,7 +1533,7 @@ check_claude_sandbox() {
   claude_setting '.permissions.allow | index("Bash(git fetch:*)") != null' || bad="$bad fetch-prompts"
   claude_setting '.permissions.ask | index("Bash(dangerouslyDisableSandbox:true)") != null' || bad="$bad retry-prompts"
   if [ -z "$bad" ]; then
-    ok "Bash sandbox on: sandboxed commands and git fetch/pull run without prompts, allowlist locked (npm, PyPI, GitHub, Bitbucket, crates.io, Go modules), caches writable (not ~/go/bin), keys hidden, push and unsandboxed retries prompt, docker and just run outside through the guard"
+    ok "Bash sandbox on: sandboxed commands and git fetch/pull run without prompts, allowlist locked (npm, PyPI, GitHub, Bitbucket, crates.io, Go modules), caches writable (nothing under ~/go), keys hidden, push and unsandboxed retries prompt, docker and just run outside through the guard"
   else
     fail "Bash sandbox settings incomplete:$bad"
   fi
