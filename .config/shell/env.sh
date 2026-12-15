@@ -55,6 +55,14 @@ fi
 # so this is the one place that puts them on PATH
 path_prepend "$HOME/.cargo/bin"
 
+# Go: `go install` puts tools here. By default the go command downloads another Go
+# version when a project asks for one; "local" makes it stop with an error instead.
+# Modules of my GitHub account come straight from GitHub: the private ones are unknown to
+# Go's public proxy and checksum database, and their paths stay out of both
+path_prepend "$HOME/go/bin"
+export GOTOOLCHAIN=local
+export GOPRIVATE="github.com/SecTedd/*"
+
 path_prepend "$HOME/.local/bin"
 
 # Docker Desktop's CLI folder: Docker links its tools here on its first start.

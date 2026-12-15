@@ -13,6 +13,7 @@
 \bbrew\s+(install|reinstall|uninstall|upgrade|tap|link)\b
 \b(gem|cargo|go|rustup|nvm|pyenv)\s+install\b
 \bcargo\s+add\b
+\bgo\s+get\b
 \brustup\s+(update|self\s+update|toolchain\s+(install|add)|component\s+add|target\s+add)\b
 \bclaude\s+(update|--update)\b
 \b--dangerously-skip-permissions\b

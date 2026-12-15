@@ -37,7 +37,7 @@ FISH=/opt/homebrew/bin/fish
 CONFIG="$HOME/.config"
 
 EXPECTED_COMMANDS="fish stow tmux nvim tree-sitter lazygit delta mergiraf bat eza fd fzf rg zoxide
-  yazi ya ffmpeg magick pdftoppm resvg 7zz pyenv jq git hs"
+  yazi ya ffmpeg magick pdftoppm resvg 7zz pyenv go jq git hs"
 
 # Files in ~ that must resolve into the repo (the folders come from linked_folders)
 LINKED_FILES=".claude/settings.json .claude/CLAUDE.md
@@ -416,7 +416,7 @@ env_sh_path_without_tools() {
 check_env_sh_tool_folders() {
   local path_lines bad="" folder
   path_lines="$(env_sh_path_without_tools)"
-  for folder in .pyenv/shims .cargo/bin .local/bin .docker/bin; do
+  for folder in .pyenv/shims .cargo/bin go/bin .local/bin .docker/bin; do
     has_line "$path_lines" "$TMP/no-tools/$folder" || bad="$bad ~/$folder"
   done
   if [ -z "$bad" ]; then
@@ -432,10 +432,14 @@ check_zsh_environment() {
   out="$(fresh_zsh -c '
     echo "EDITOR=$EDITOR"
     echo "MRA=$npm_config_min_release_age"
+    echo "GOTOOLCHAIN=$GOTOOLCHAIN"
+    echo "GOPRIVATE=$GOPRIVATE"
     for c in node npm pyenv nvim brew; do echo "$c=$(command -v $c)"; done
   ' 2>&1)"
   has_line "$out" 'EDITOR=nvim' || bad="$bad EDITOR"
   has_line "$out" 'MRA=7' || bad="$bad npm_config_min_release_age"
+  has_line "$out" 'GOTOOLCHAIN=local' || bad="$bad GOTOOLCHAIN"
+  printf '%s\n' "$out" | grep -q '^GOPRIVATE=github\.com/' || bad="$bad GOPRIVATE"
   for c in pyenv nvim brew; do
     printf '%s\n' "$out" | grep -qE "^$c=/" || bad="$bad $c"
   done
@@ -1330,6 +1334,8 @@ allow	npm run build
 allow	uv run pytest
 allow	cargo build --release
 allow	cargo test
+allow	go build ./...
+allow	go test ./...
 allow	echo just a test
 ask	npm install left-pad
 ask	uv python install 3.13
@@ -1337,6 +1343,8 @@ ask	uv self update
 ask	cargo add serde
 ask	rustup component add rust-analyzer
 ask	rustup update
+ask	go get example.com/tool
+ask	go install example.com/tool@latest
 ask	git push origin main
 ask	git -C /tmp/x push
 ask	git -C "/tmp/my repo" push --force-with-lease
@@ -1426,6 +1434,7 @@ allow	Bash	just --list
 allow	Bash	just --version
 allow	Bash	rustup show
 allow	Bash	cargo --list
+allow	Bash	go version
 ask	Bash	python3 -c 'print(1)'
 ask	Bash	bash ~/dotfiles/health-check.sh
 ask	Bash	git fetch origin
@@ -1446,6 +1455,7 @@ deny	Bash	just test
 deny	Bash	just --evaluate
 deny	Bash	cargo build
 deny	Bash	rustup update
+deny	Bash	go build ./...
 EOF
 }
 
@@ -1510,8 +1520,10 @@ check_claude_sandbox() {
   local bad=""
   claude_setting '.sandbox.enabled == true' || bad="$bad enabled"
   claude_setting '.sandbox.autoAllowBashIfSandboxed == true' || bad="$bad sandboxed-commands-prompt"
-  claude_setting '.sandbox.filesystem.allowWrite | index("~/.npm") != null' || bad="$bad caches-writable"
+  claude_setting '.sandbox.filesystem.allowWrite | index("~/.npm") != null and index("~/go/pkg") != null' || bad="$bad caches-writable"
+  claude_setting '.sandbox.filesystem.allowWrite | index("~/go") == null and index("~/go/bin") == null' || bad="$bad go-bin-writable"
   claude_setting '.sandbox.network.allowedDomains | index("index.crates.io") != null and index("static.crates.io") != null' || bad="$bad allowed-domains"
+  claude_setting '.sandbox.network.allowedDomains | index("proxy.golang.org") != null and index("sum.golang.org") != null' || bad="$bad go-module-hosts"
   claude_setting '.sandbox.network.strictAllowlist == true' || bad="$bad strict-allowlist"
   claude_setting '.sandbox.credentials.files | map(.path) | index("~/.ssh") != null' || bad="$bad ssh-keys-hidden"
   claude_setting '.sandbox.excludedCommands | index("git push *") != null' || bad="$bad git-over-ssh-excluded"
@@ -1519,7 +1531,7 @@ check_claude_sandbox() {
   claude_setting '.permissions.allow | index("Bash(git fetch:*)") != null' || bad="$bad fetch-prompts"
   claude_setting '.permissions.ask | index("Bash(dangerouslyDisableSandbox:true)") != null' || bad="$bad retry-prompts"
   if [ -z "$bad" ]; then
-    ok "Bash sandbox on: sandboxed commands and git fetch/pull run without prompts, allowlist locked (npm, PyPI, GitHub, Bitbucket, crates.io), caches writable, keys hidden, push and unsandboxed retries prompt, docker and just run outside through the guard"
+    ok "Bash sandbox on: sandboxed commands and git fetch/pull run without prompts, allowlist locked (npm, PyPI, GitHub, Bitbucket, crates.io, Go modules), caches writable (not ~/go/bin), keys hidden, push and unsandboxed retries prompt, docker and just run outside through the guard"
   else
     fail "Bash sandbox settings incomplete:$bad"
   fi

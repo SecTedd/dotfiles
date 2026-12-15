@@ -7,6 +7,7 @@ brew "fish"             # login shell
 brew "stow"             # links this repo into ~
 brew "nvm"              # Node versions (env.sh, fish functions/nvm.fish)
 brew "pyenv"            # Python versions (env.sh, prompt)
+brew "go"               # Go; nvim's Go extra builds gopls, gofumpt and delve with it
 
 # Terminal tools
 brew "tmux"

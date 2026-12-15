@@ -1,6 +1,6 @@
 ## My Neovim config
 
-A personal Neovim setup, based on the LazyVim starter template and customized for daily use across Rust, Python, JavaScript/TypeScript, C/C++/CMake, SQL, TOML, JSON, and Markdown.
+A personal Neovim setup, based on the LazyVim starter template and customized for daily use across Rust, Go, Python, JavaScript/TypeScript, C/C++/CMake, SQL, TOML, JSON, and Markdown.
 
 ### Stack
 
@@ -8,7 +8,7 @@ A personal Neovim setup, based on the LazyVim starter template and customized fo
 - **Plugin manager:** lazy.nvim.
 - **Terminal:** Tested with Ghostty.
 - **Theme:** Catppuccin Mocha.
-- **Languages enabled:** Clangd/CMake, JSON, Markdown, Python, Rust, SQL, Tailwind, TOML, TypeScript (vtsls), plus prettier, ESLint, and the test/dap extras.
+- **Languages enabled:** Clangd/CMake, Go, JSON, Markdown, Python, Rust, SQL, Tailwind, TOML, TypeScript (vtsls), plus prettier, ESLint, and the test/dap extras.
 
 ### Custom changes on top of the starter
 
