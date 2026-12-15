@@ -5,6 +5,7 @@
 .claude/.cc-writes/
 .config/fish/fish_variables
 .config/lazygit/state.yml
+.config/lazygit/state.yml.lock
 # reinstalled from package.toml with `ya pkg install`
 .config/yazi/flavors/
 # compiled by setup.sh from the sampler.swift next to it

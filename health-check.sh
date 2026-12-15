@@ -52,7 +52,8 @@ OLD_LOCATIONS=".tmux.conf .hammerspoon .gitconfig .p10k.zsh .config/tmux/plugins
   Library/Application Support/com.mitchellh.ghostty/config"
 
 # Files that must be git-ignored: runtime state, secrets, the per-machine local files
-IGNORED_FILES=".config/fish/fish_variables .config/lazygit/state.yml .config/yazi/flavors/x .npmrc
+IGNORED_FILES=".config/fish/fish_variables .config/lazygit/state.yml .config/lazygit/state.yml.lock
+  .config/yazi/flavors/x .npmrc
   .ssh/id_ed25519 .DS_Store .config/git/config.local .config/shell/env.local.sh .ssh/config.local
   .config/hammerspoon/config.local.lua .claude/plugins.local.json
   .config/hammerspoon/modules/colorpicker/sampler .claude/.cc-writes/x"
