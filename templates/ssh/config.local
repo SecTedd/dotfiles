@@ -6,5 +6,5 @@
 #  IdentityFile ~/.ssh/github
 #  IdentitiesOnly yes
 
-#Host bitbucket.org
+#Host ssh.bitbucket.org
 #  IdentityFile ~/.ssh/bitbucket
