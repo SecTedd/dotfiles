@@ -117,8 +117,9 @@ A module is one feature in one file that returns a table with everything that mu
 (hotkeys, menu bar items, watchers); it uses `core`, never another module. Global hotkeys are
 bound through `shortcuts.bind(...)` with a group and a description, never through `hs.hotkey`
 directly; window mode's keys live in an `hs.hotkey.modal` and are listed by hand (`shortcuts.add`).
-The window keys (⌃⌥ and window mode) leave Hammerspoon's own panel alone, although it has the
-focus while it is open (`core/focused.lua`).
+Whatever is bound through the registry starts nothing while the screen is locked (letting go of
+a held key still stops it). The window keys (⌃⌥ and window mode) leave Hammerspoon's own panel
+alone, although it has the focus while it is open (`core/focused.lua`).
 On/off things (Claude sounds, display awake) are `core/toggle.lua` switches: an optional menu bar
 icon (click = silent) and/or an optional URL event for tmux (`hammerspoon://…-toggle`, flashes
 the new state), both listed in the panel. Menu bar icons are drawn (`core/icon.lua`: lines, shapes

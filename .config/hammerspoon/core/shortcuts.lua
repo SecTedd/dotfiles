@@ -1,6 +1,7 @@
 -- Registry of every shortcut Hammerspoon provides, read by the panel
 -- (modules/panel.lua). Modules bind their hotkeys through here instead of
 -- hs.hotkey directly, so a shortcut can't exist without being listed.
+-- While the screen is locked, nothing bound here starts.
 --
 --   shortcuts.bind(mods, key, group, description, pressed [, released [, repeatFn]])
 --       binds and enables the hotkey; returns the hs.hotkey
@@ -9,6 +10,8 @@
 --       an entry without a hotkey, e.g. a menu bar click (icon: shown in the panel row)
 --   shortcuts.all()           the entries in registration order: { group, key, description, run }
 --   shortcuts.label(mods, key)  -> "⌃⌥⌘ T"
+--   shortcuts.guarded(fn [, locked])  fn, doing nothing while the screen is locked
+--       (locked: a function to ask instead of the real lock test, for the health check)
 
 local M = { entries = {} }
 
@@ -38,7 +41,23 @@ function M.add(entry)
   return entry
 end
 
+local function screenLocked()
+  local session = hs.caffeinate.sessionProperties()
+  return session ~= nil and session.CGSSessionScreenIsLocked == true
+end
+
+function M.guarded(fn, locked)
+  if not fn then return nil end
+  locked = locked or screenLocked
+  return function()
+    if not locked() then fn() end
+  end
+end
+
 local function register(enabled, mods, key, group, description, pressed, released, repeatFn)
+  -- released stays unguarded: letting go only ever stops what a press started
+  pressed = M.guarded(pressed)
+  repeatFn = M.guarded(repeatFn)
   local hotkey = hs.hotkey.new(mods, key, pressed, released, repeatFn)
   if enabled then hotkey:enable() end
   M.add({

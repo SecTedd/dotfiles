@@ -1222,6 +1222,31 @@ check_color_sampler() {
   fi
 }
 
+# The lock guard of the registry (core/shortcuts.lua): a guarded action does nothing
+# while the screen is locked, runs otherwise, and no action stays no action
+HS_GUARD_QUERY='local shortcuts = require("core.shortcuts")
+  local ran = 0
+  local function count() ran = ran + 1 end
+  shortcuts.guarded(count, function() return true end)()
+  print("LOCKED_RUNS=" .. ran)
+  shortcuts.guarded(count, function() return false end)()
+  print("UNLOCKED_RUNS=" .. ran)
+  print("NOTHING=" .. tostring(shortcuts.guarded(nil)))'
+
+check_lock_guard() {
+  local report bad="" expected
+  report="$(with_timeout 10 hs -t 5 -c "$HS_GUARD_QUERY" 2>&1 </dev/null)"
+  for expected in LOCKED_RUNS=0 UNLOCKED_RUNS=1 NOTHING=nil; do
+    has_line "$report" "$expected" || bad="$bad $expected"
+  done
+  if [ -z "$bad" ]; then
+    ok "shortcuts do nothing while the screen is locked (the registry's guard, core/shortcuts.lua)"
+  else
+    fail "lock guard (core/shortcuts.lua) wrong:$bad"
+    detail "$report"
+  fi
+}
+
 check_hammerspoon() {
   check "Hammerspoon.app installed" test -d /Applications/Hammerspoon.app
   check_color_sampler
@@ -1252,6 +1277,7 @@ check_hammerspoon() {
   check_hammerspoon_report "$report" "$lua_files"
   check_window_steps
   check_focused_window
+  check_lock_guard
   check_menubar_icons
   check_hammerspoon_apps
 }
