@@ -1140,6 +1140,41 @@ check_window_steps() {
   fi
 }
 
+# The window keys leave this config's own overlays alone (core/focused.lua), on stand-in
+# windows: only a window of Hammerspoon without a title bar counts as an overlay
+HS_FOCUSED_QUERY='local focused = require("core.focused")
+  local function window(standard, bundle)
+    local app = bundle and { bundleID = function() return bundle end }
+    return { isStandard = function() return standard end, application = function() return app end }
+  end
+  local own = hs.processInfo.bundleID
+  print("PANEL=" .. tostring(focused.isOverlay(window(false, own))))
+  print("OWN_STANDARD=" .. tostring(focused.isOverlay(window(true, own))))
+  print("OTHER_BORDERLESS=" .. tostring(focused.isOverlay(window(false, "com.example.app"))))
+  print("NO_APP=" .. tostring(focused.isOverlay(window(false, nil))))
+  local used = 0
+  for _, name in ipairs({ "windows", "windowmode" }) do
+    local file = io.open(hs.configdir .. "/modules/" .. name .. ".lua")
+    local source = file:read("a")
+    file:close()
+    if source:find("focused.window()", 1, true) and not source:find("hs.window.focusedWindow", 1, true) then used = used + 1 end
+  end
+  print("USED_BY=" .. used)'
+
+check_focused_window() {
+  local report bad="" expected
+  report="$(with_timeout 10 hs -t 5 -c "$HS_FOCUSED_QUERY" 2>&1 </dev/null)"
+  for expected in PANEL=true OWN_STANDARD=false OTHER_BORDERLESS=false NO_APP=false USED_BY=2; do
+    has_line "$report" "$expected" || bad="$bad $expected"
+  done
+  if [ -z "$bad" ]; then
+    ok "window keys and window mode leave Hammerspoon's own panel alone (core/focused.lua)"
+  else
+    fail "the window the window keys act on (core/focused.lua, modules/windows.lua, modules/windowmode.lua) wrong:$bad"
+    detail "$report"
+  fi
+}
+
 # The menu bar icons (core/icon.lua): both switches carry drawn images of the expected size
 # (the drawing's width plus the margins, 16 pt tall, on and off the same width so the item
 # stays put on a click) and their panel rows show them
@@ -1216,6 +1251,7 @@ check_hammerspoon() {
   fi
   check_hammerspoon_report "$report" "$lua_files"
   check_window_steps
+  check_focused_window
   check_menubar_icons
   check_hammerspoon_apps
 }

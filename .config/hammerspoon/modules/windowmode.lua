@@ -20,6 +20,7 @@
 
 local shortcuts = require("core.shortcuts")
 local hold = require("core.hold")
+local focused = require("core.focused")
 local geometry = require("modules.windowmode.geometry")
 
 local M = { active = false, edge = nil }
@@ -44,7 +45,7 @@ M.held = held -- exposed for tests
 
 local function redraw()
   if not M.canvas then return end
-  local win = hs.window.focusedWindow()
+  local win = focused.window()
   if not win then return M.canvas:hide() end
   local f = win:frame()
   M.canvas:frame({ x = f.x - PAD, y = f.y - PAD, w = f.w + 2 * PAD, h = f.h + 2 * PAD })
@@ -173,7 +174,7 @@ local DIRECTION = { h = { -1, 0 }, l = { 1, 0 }, k = { 0, -1 }, j = { 0, 1 } }
 
 -- hjkl: move the window, or drag the grabbed edge when the key fits its direction
 function M.press(key, precise)
-  local win = hs.window.focusedWindow()
+  local win = focused.window()
   if not win then return end
   local dx, dy = DIRECTION[key][1], DIRECTION[key][2]
   if not M.edge then
@@ -239,7 +240,7 @@ local function watchApp(app)
   stopWatcher("focusWatcher")
   if not app then return end
   M.focusWatcher = app:newWatcher(function()
-    watchWindow(hs.window.focusedWindow())
+    watchWindow(focused.window())
     redraw()
   end)
   if M.focusWatcher then M.focusWatcher:start({ hs.uielement.watcher.focusedWindowChanged }) end
@@ -249,13 +250,13 @@ function M.modal:entered()
   M.appWatcher = hs.application.watcher.new(function(_, event, app)
     if event == hs.application.watcher.activated then
       watchApp(app)
-      watchWindow(hs.window.focusedWindow())
+      watchWindow(focused.window())
       redraw()
     end
   end)
   M.appWatcher:start()
   watchApp(hs.application.frontmostApplication())
-  watchWindow(hs.window.focusedWindow())
+  watchWindow(focused.window())
   showIndicator()
 end
 

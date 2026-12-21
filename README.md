@@ -80,7 +80,7 @@ that it changed no file in the repo.
 | `.zshenv` `.zprofile` `.zshrc` | zsh: environment only + minimal emergency fallback without saved history (Claude Code's Bash tool runs zsh) |
 | `.config/tmux/` | tmux (prefix `Ctrl-Space`, Catppuccin, Claude Code integration), `window-menu.sh` (Ctrl-Shift-Tab) |
 | `.config/nvim/` | Neovim (LazyVim) |
-| `.config/hammerspoon/` | Hammerspoon: `init.lua`, `core/` (boxes, shortcut registry, toggles, drawn menu bar icons, hold-to-repeat, per-Mac settings), `modules/` (apps, tabs, scroll, chrome, windows, windowmode, claude, caffeine, colorpicker, panel), `data/` (fish shortcuts and plugin-bound tmux keys for the panel) |
+| `.config/hammerspoon/` | Hammerspoon: `init.lua`, `core/` (boxes, shortcut registry, toggles, drawn menu bar icons, hold-to-repeat, the window the window keys act on, per-Mac settings), `modules/` (apps, tabs, scroll, chrome, windows, windowmode, claude, caffeine, colorpicker, panel), `data/` (fish shortcuts and plugin-bound tmux keys for the panel) |
 | `.config/git/` | git config, global attributes (mergiraf) and ignore |
 | `.config/ghostty/` `.config/lazygit/` `.config/bat/` `.config/yazi/` | Terminal, lazygit, bat, yazi |
 | `.claude/` | Claude Code settings, `CLAUDE.md` (how I work with Claude, every project), hook/statusline scripts, the command guard (`claude-guard.sh`, `guard-ask`, `guard-deny`), the read-only mode (`claude-readonly.sh`, `readonly-allow`, `readonly-deny`); no sessions or credentials |
@@ -110,13 +110,15 @@ template's placeholder.
 ## Hammerspoon
 
 `init.lua` loads `core/` (shared: the Catppuccin boxes, the shortcut registry, toggles, drawn
-menu bar icons, hold-to-repeat, per-Mac settings), then every module in `modules/` on its own,
-so a broken module shows its error in a box while the rest keeps working. Saving a `.lua` file
-reloads the config.
+menu bar icons, hold-to-repeat, the window the window keys act on, per-Mac settings), then
+every module in `modules/` on its own, so a broken module shows its error in a box while the
+rest keeps working. Saving a `.lua` file reloads the config.
 A module is one feature in one file that returns a table with everything that must stay alive
 (hotkeys, menu bar items, watchers); it uses `core`, never another module. Global hotkeys are
 bound through `shortcuts.bind(...)` with a group and a description, never through `hs.hotkey`
 directly; window mode's keys live in an `hs.hotkey.modal` and are listed by hand (`shortcuts.add`).
+The window keys (⌃⌥ and window mode) leave Hammerspoon's own panel alone, although it has the
+focus while it is open (`core/focused.lua`).
 On/off things (Claude sounds, display awake) are `core/toggle.lua` switches: an optional menu bar
 icon (click = silent) and/or an optional URL event for tmux (`hammerspoon://…-toggle`, flashes
 the new state), both listed in the panel. Menu bar icons are drawn (`core/icon.lua`: lines, shapes

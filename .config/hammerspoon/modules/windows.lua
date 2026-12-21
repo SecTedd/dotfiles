@@ -9,6 +9,7 @@
 --   + / -   a step larger / smaller, centered (the sizes: windows/steps.lua)
 
 local shortcuts = require("core.shortcuts")
+local focused = require("core.focused")
 local steps = require("modules.windows.steps")
 
 local M = { hotkeys = {}, actions = {} }
@@ -109,7 +110,7 @@ local bindings = {
 for _, binding in ipairs(bindings) do
   local key, action, description = binding[1], binding[2], binding[3]
   M.hotkeys[key] = shortcuts.bind(mods, key, "Windows", description, function()
-    local win = hs.window.focusedWindow()
+    local win = focused.window()
     if win then action(win) end
   end)
 end

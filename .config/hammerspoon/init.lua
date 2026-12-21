@@ -8,6 +8,7 @@
 --     toggle.lua       on/off switch with menu bar icon and/or URL event for tmux (claude, caffeine)
 --     icon.lua         menu bar icons drawn as shapes (claude's bell, caffeine's molecule and moon)
 --     hold.lua         repeat an action while a key is held, with a safety cap (scroll, windowmode)
+--     focused.lua      the window the window keys act on: never this config's own panel (windows, windowmode)
 --     machine.lua      settings for this Mac from config.local.lua (git-ignored,
 --                      template in templates/hammerspoon/ of the repo)
 --   modules/           one feature per file; a module uses core, never another module.
