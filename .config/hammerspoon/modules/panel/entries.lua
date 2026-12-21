@@ -4,9 +4,10 @@
 --                plugin-bound keys from data/shortcuts.lua
 --   fish         data/shortcuts.lua
 --
--- An entry: { source, group, key, description, index, words, run | copy, icon, iconTemplate }
+-- An entry: { source, group, key, description, index, words, run | copy | list, icon, iconTemplate }
 --   group  shown as the row's tag: Hammerspoon groups plain ("Apps"), others "tmux · ours", "fish · built-in"
 --   run    function: what ⏎ does (Hammerspoon action, tmux key press)
+--   list   table: the list ⏎ opens instead (core/shortcuts.lua)
 --   copy   string: what ⏎ puts on the clipboard instead (fish, copy-mode keys)
 --   words  search words for the key (modules/panel/keys.lua)
 
@@ -22,7 +23,7 @@ local function hammerspoonEntries()
   for _, e in ipairs(shortcuts.all()) do
     out[#out + 1] = {
       source = "Hammerspoon", group = e.group, key = e.key, description = e.description,
-      run = e.run, icon = e.icon, iconTemplate = e.iconTemplate,
+      run = e.run, list = e.list, icon = e.icon, iconTemplate = e.iconTemplate,
     }
   end
   return out

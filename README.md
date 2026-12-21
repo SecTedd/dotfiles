@@ -146,6 +146,17 @@ also searchable by name: `ctrl l`, `cmd`, `enter`), `⌃J`/`⌃K` move, `⏎` or
   has a slot for tmux keys that a plugin would bind without notes, empty right now). `⏎`
   copies the command or key to the clipboard.
 
+An entry can open a list of its own instead of running something (`shortcuts.bind` with a list
+in place of the function; `core/shortcuts.lua` describes the format). `⏎` on it goes one layer
+down, `Esc` one layer up again, where the list you left is as you left it (query, selection); a
+row can open a further list. Typing filters the list, `⏎` on a row runs it and the panel stays
+open, and the entry's own key opens the panel straight at its list (pressed again, it closes
+it). A list only appears once its rows are known.
+
+Motion comes in three kinds, tuned in one table (`MOTION` in `panel.lua`): the card appears
+from wider and springs into place, and disappears growing and fading; the list's height follows
+its rows on a soft spring; lists trade places sideways, stepping out being stepping in reversed.
+
 ## Notes
 
 - Runtime files are git-ignored (`fish_variables`, lazygit's `state.yml`, yazi's downloaded flavors).

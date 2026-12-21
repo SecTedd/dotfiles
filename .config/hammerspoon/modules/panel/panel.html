@@ -3,10 +3,20 @@
      hs.webview). Lua <-> JS:
        Lua -> JS   panelSetEntries(entries)   all entries for this opening
                    panelSetResults(indices)   entries to show, in rank order
-                   panelShow()                reset the query, focus the field
+                   panelShow()                the card appears: reset the query, focus the field
+                   panelFade()                the card fades out (the window is hidden after it)
+                   panelHide()                back to an invisible card on the shortcuts
+                   panelOpenList(meta, rows, move)  one layer down: a list comes up in place of
+                                              what is showing; move: "down", or "none" (no motion)
+                   panelSetRows(rows)         the showing list's rows anew: { glyph, name, status, tone }
+                   panelUp()                  one layer up: what was left comes back as it was
        JS -> Lua   postMessage({ action: "query", text })
                    postMessage({ action: "run", index })
+                   postMessage({ action: "runRow", index, name })   ⏎ on a row of a list
+                   postMessage({ action: "back" })            Esc in a list: one layer up
                    postMessage({ action: "close" })
+     Lists stack, here and in Lua (modules/panel.lua); the page filters a list itself,
+     while the shortcuts go through fzf in Lua.
      Sizes come from Lua (__ROW_H__ etc. are replaced before loading), so the
      window frame and the layout agree without measuring anything at run time. -->
 <html lang="en">
@@ -18,8 +28,14 @@
     --base: #1e1e2e; --mantle: #181825; --surface0: #313244; --surface1: #45475a;
     --text: #cdd6f4; --subtext0: #a6adc8; --overlay1: #7f849c; --overlay0: #6c7086;
     --blue: #89b4fa; --lavender: #b4befe; --mauve: #cba6f7;
+    --green: #a6e3a1; --yellow: #f9e2af; --red: #f38ba8;
     --margin: __MARGIN__px; --row-h: __ROW_H__px; --header-h: __HEADER_H__px; --footer-h: __FOOTER_H__px;
     --width: __CARD_W__px;
+    /* Motion, three kinds; the values are MOTION in panel.lua */
+    --appear: __APPEAR__; --appear-fade: __APPEAR_FADE_MS__ms ease-out; --appear-scale: __APPEAR_SCALE__;
+    --disappear: __DISAPPEAR_MS__ms ease-in; --disappear-scale: __DISAPPEAR_SCALE__;
+    --resize: __RESIZE__;
+    --step: __STEP_MS__ms ease-out; --step-shift: __STEP_PX__px; --row-shift: __ROW_PX__px;
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body { background: transparent; overflow: hidden; height: 100%; }
@@ -36,10 +52,17 @@
     border-radius: 12px;
     box-shadow: 0 18px 50px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(0, 0, 0, 0.3);
     overflow: hidden;
-    opacity: 0; transform: scale(0.985);
-    transition: opacity 100ms ease-out, transform 100ms ease-out;
+    /* appear / disappear: away, the card is larger and transparent. It disappears
+       to this state, and appears from .wide; a change moves with the transition of
+       the state it goes to */
+    opacity: 0; transform: scale(var(--disappear-scale));
+    transition: opacity var(--disappear), transform var(--disappear);
   }
-  .card.visible { opacity: 1; transform: none; }
+  .card.wide { transform: scaleX(var(--appear-scale)); }
+  .card.visible {
+    opacity: 1; transform: none;
+    transition: opacity var(--appear-fade), transform var(--appear);
+  }
 
   /* Search field: compact, Spotlight-like */
   .header {
@@ -58,12 +81,25 @@
   #query::placeholder { color: var(--overlay0); }
   #count { color: var(--overlay1); font-size: 12px; white-space: nowrap; }
 
-  /* Results: the height follows the number of rows (max __MAX_ROWS__), animated */
-  #list {
+  /* Results. grow / shrink: the height follows the number of rows (max __MAX_ROWS__),
+     also while lists trade places */
+  #pages {
+    position: relative;
     height: 0;
-    overflow-y: auto; overflow-x: hidden;
-    transition: height 120ms ease-out;
+    overflow: hidden;
+    transition: height var(--resize);
   }
+  /* step in / out: each list has a pane and one pane shows. Going a layer down, it
+     moves aside to the left and fades while the next one comes in from the right; it
+     waits there as it is, and going up runs the same in reverse */
+  .pane {
+    position: absolute; inset: 0;
+    overflow-y: auto; overflow-x: hidden;
+    transition: opacity var(--step), transform var(--step);
+  }
+  .pane.left, .pane.right { opacity: 0; pointer-events: none; }
+  .pane.left { transform: translateX(calc(-1 * var(--step-shift))); }
+  .pane.right { transform: translateX(var(--step-shift)); }
   .row {
     height: var(--row-h);
     display: flex; align-items: center; gap: 14px;
@@ -71,6 +107,9 @@
     cursor: default;
     white-space: nowrap;
   }
+  /* a row that a changed filter brings in */
+  @keyframes arrive { from { opacity: 0; transform: translateY(calc(-1 * var(--row-shift))); } }
+  .row.arriving { animation: arrive var(--step); }
   .row:hover { background: var(--mantle); }
   .row.selected { background: var(--surface0); }
   .row .key {
@@ -89,6 +128,13 @@
   .row .desc { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .row .group { flex: 0 0 auto; color: var(--overlay1); font-size: 12px; }
   .row.selected .group { color: var(--subtext0); }
+  /* rows of an opened list: glyph, name, status in the color of its tone */
+  .row .glyph { flex: 0 0 2ch; text-align: center; font-size: 16px; color: var(--blue); }
+  .row.selected .glyph { color: var(--lavender); }
+  .row .status { flex: 0 0 auto; font-size: 12px; color: var(--overlay1); }
+  .row .status.on { color: var(--green); }
+  .row .status.busy { color: var(--yellow); }
+  .row .status.error { color: var(--red); }
   .empty { height: var(--row-h); display: flex; align-items: center; padding: 0 16px; color: var(--overlay1); }
 
   .footer {
@@ -104,15 +150,17 @@
 <body>
 <div class="card" id="card">
   <div class="header">
-    <span class="icon"></span>
+    <span class="icon">&#xF0349;</span>
     <input id="query" type="text" placeholder="Search shortcuts" autocomplete="off" spellcheck="false">
     <span id="count"></span>
   </div>
-  <div id="list"></div>
+  <div id="pages">
+    <div class="pane" id="list"></div>
+  </div>
   <div class="footer">
     <span><kbd>⌃J</kbd> <kbd>⌃K</kbd> move</span>
-    <span><kbd>⏎</kbd> run</span>
-    <span><kbd>Esc</kbd> close</span>
+    <span><kbd>⏎</kbd> <span id="enterHint">run</span></span>
+    <span><kbd>Esc</kbd> <span id="escHint">close</span></span>
   </div>
 </div>
 <script>
@@ -121,13 +169,30 @@
   const MAX_ROWS = __MAX_ROWS__;
 
   const card = document.getElementById("card");
+  const pages = document.getElementById("pages");
   const list = document.getElementById("list");
   const query = document.getElementById("query");
   const count = document.getElementById("count");
+  const icon = document.querySelector(".header .icon");
+  const enterHint = document.getElementById("enterHint");
+  const escHint = document.getElementById("escHint");
+
+  const SHORTCUTS = { placeholder: query.placeholder, glyph: icon.textContent, hint: enterHint.textContent };
 
   let entries = [];   // all entries, by index (1-based from Lua)
   let results = [];   // indices currently shown, in rank order
   let selected = 0;   // position in results
+  let known = null;   // the indices shown before the last change (null: nothing shown yet)
+
+  let typed = "";     // the shortcuts' query, kept while a list is showing
+
+  // The lists open above the shortcuts, the last one is showing. Each:
+  //   { meta: { placeholder, hint, glyph, empty }, rows: from Lua, shown: positions in
+  //     rows that match the query, chosen: position in shown, pane: its element,
+  //     known: the names shown before the last change (null: nothing shown yet),
+  //     typed: its query, kept while a list above it is showing }
+  const layers = [];
+  let layer = null;   // the last of layers, or null: the shortcuts are showing
 
   const post = (msg) => window.webkit.messageHandlers.panel.postMessage(msg);
 
@@ -135,6 +200,7 @@
   window.panelSetEntries = (list) => {
     entries = [];
     for (const e of list) entries[e.index] = e;
+    known = null;
   };
 
   window.panelSetResults = (indices) => {
@@ -143,37 +209,136 @@
     render();
   };
 
-  // Open: the card fades in with the search field, then the list grows to its height
+  // Appear: the card comes in at its full height, from wide
   window.panelShow = () => {
     query.value = "";
     query.focus();
-    withoutTransition(list, () => { list.style.height = "0px"; });
-    card.classList.add("visible");
-    requestAnimationFrame(() => requestAnimationFrame(() => { list.style.height = listHeight + "px"; }));
+    withoutTransition([pages], () => { pages.style.height = listHeight + "px"; });
+    withoutTransition([card], () => card.classList.add("wide"));
+    card.classList.replace("wide", "visible");
   };
 
-  // Close: reset instantly, so the next open starts from an invisible card
+  // Disappear; Lua hides the window when the card is through
+  window.panelFade = () => card.classList.remove("visible");
+
+  // Hidden: reset instantly, so the next open starts from an invisible card on the shortcuts
   window.panelHide = () => {
-    withoutTransition(card, () => card.classList.remove("visible"));
+    withoutTransition([card], () => card.classList.remove("visible"));
+    for (const pane of pages.querySelectorAll(".pane:not(#list)")) pane.remove();
+    layers.length = 0;
+    layer = null;
+    typed = "";
+    withoutTransition([list], () => list.classList.remove("left", "right"));
+    label(SHORTCUTS, "close", "");
   };
 
-  function withoutTransition(element, change) {
-    element.style.transition = "none";
+  // One layer down: a list comes up, with its first rows already in it, and what was
+  // showing waits beside it. move: "down", or "none": the panel is opening straight at it
+  window.panelOpenList = (meta, rows, move) => {
+    const leaving = showing();
+    if (layer) layer.typed = query.value; else typed = query.value;
+    const pane = document.createElement("div");
+    pane.className = "pane";
+    pages.appendChild(pane);
+    layer = { meta, rows, shown: [], chosen: 0, pane, known: null, typed: "" };
+    layers.push(layer);
+    label(meta, "back", "");
+    renderRows();
+    swap(leaving, pane, move);
+  };
+
+  window.panelSetRows = (rows) => {
+    if (!layer) return;
+    layer.rows = rows;
+    renderRows();
+  };
+
+  // One layer up: the list below, or the shortcuts, comes back as it was left
+  window.panelUp = () => {
+    if (!layer) return;
+    const left = layers.pop();
+    layer = layers[layers.length - 1] || null;
+    if (layer) label(layer.meta, "back", layer.typed); else label(SHORTCUTS, "close", typed);
+    fit();
+    swap(left.pane, showing(), "up");
+    left.pane.classList.add("gone");
+  };
+
+  function showing() { return layer ? layer.pane : list; }
+
+  // The search field and the footer say which list is showing
+  function label(meta, escape, text) {
+    query.value = text;
+    query.placeholder = meta.placeholder;
+    icon.textContent = meta.glyph || "";
+    enterHint.textContent = meta.hint;
+    escHint.textContent = escape;
+  }
+
+  // One pane leaves to a side and fades while the other comes in from the opposite
+  // side: down a layer to the left, up a layer to the right, so one is the other in reverse.
+  // The pane of a list that was left for good stays, unseen, until the next swap removes it
+  function swap(leaving, arriving, move) {
+    for (const old of pages.querySelectorAll(".pane.gone")) old.remove();
+    const [exit, entry] = move === "up" ? ["right", "left"] : ["left", "right"];
+    withoutTransition([arriving], () => {
+      arriving.classList.remove(exit);
+      arriving.classList.add(entry);
+    });
+    const trade = () => {
+      arriving.classList.remove(entry);
+      leaving.classList.add(exit);
+    };
+    if (move === "none") withoutTransition([leaving, arriving], trade); else trade();
+  }
+
+  function withoutTransition(elements, change) {
+    for (const element of elements) element.style.transition = "none";
     change();
-    void element.offsetHeight; // apply now, before the transition comes back
-    element.style.transition = "";
+    for (const element of elements) void element.offsetHeight; // apply now, before the transition comes back
+    for (const element of elements) element.style.transition = "";
   }
 
   let listHeight = 0; // px, for the number of rows shown (max MAX_ROWS)
+
+  // The height and the count follow the list that is showing
+  function fit() {
+    const [matching, all] = layer
+      ? [layer.shown.length, layer.rows.length]
+      : [results.length, Math.max(0, entries.length - 1)];
+    listHeight = Math.max(1, Math.min(matching, MAX_ROWS)) * ROW_H;
+    pages.style.height = listHeight + "px";
+    count.textContent = matching + " / " + all;
+  }
+
+  function emptyRow(text) {
+    const empty = document.createElement("div");
+    empty.className = "empty";
+    empty.textContent = text;
+    return empty;
+  }
+
+  function span(className, text) {
+    const element = document.createElement("span");
+    element.className = className;
+    element.textContent = text;
+    return element;
+  }
+
+  // before: what was shown until now (a Set, or null); a row outside it arrives animated
+  function rowElement(position, isSelected, before, id) {
+    const row = document.createElement("div");
+    row.className = "row" + (isSelected ? " selected" : "") + (before && !before.has(id) ? " arriving" : "");
+    row.dataset.position = position;
+    return row;
+  }
 
   // Rendering -----------------------------------------------------------------
   function render() {
     const fragment = document.createDocumentFragment();
     results.forEach((index, position) => {
       const e = entries[index];
-      const row = document.createElement("div");
-      row.className = "row" + (position === selected ? " selected" : "");
-      row.dataset.position = position;
+      const row = rowElement(position, position === selected, known, index);
 
       const key = document.createElement("span");
       key.className = "key";
@@ -200,52 +365,86 @@
       row.append(key, desc, group);
       fragment.appendChild(row);
     });
-    if (results.length === 0) {
-      const empty = document.createElement("div");
-      empty.className = "empty";
-      empty.textContent = "No matching shortcut";
-      fragment.appendChild(empty);
-    }
+    if (results.length === 0) fragment.appendChild(emptyRow("No matching shortcut"));
     list.replaceChildren(fragment);
-    listHeight = Math.max(1, Math.min(results.length, MAX_ROWS)) * ROW_H;
-    list.style.height = listHeight + "px";
-    count.textContent = results.length + " / " + Math.max(0, entries.length - 1);
     list.scrollTop = 0;
+    known = new Set(results);
+    if (!layer) fit();
   }
 
+  // The showing list's rows that match the query; the selection stays where it is,
+  // so a row that changes its status keeps it
+  function renderRows() {
+    const needle = query.value.trim().toLowerCase();
+    layer.shown = [];
+    layer.rows.forEach((row, at) => {
+      if ((row.name + " " + row.status).toLowerCase().includes(needle)) layer.shown.push(at);
+    });
+    layer.chosen = Math.max(0, Math.min(layer.chosen, layer.shown.length - 1));
+    const fragment = document.createDocumentFragment();
+    layer.shown.forEach((at, position) => {
+      const data = layer.rows[at];
+      const row = rowElement(position, position === layer.chosen, layer.known, data.name);
+      row.append(span("glyph", data.glyph), span("desc", data.name), span("status " + data.tone, data.status));
+      fragment.appendChild(row);
+    });
+    if (layer.shown.length === 0) {
+      fragment.appendChild(emptyRow(layer.rows.length === 0 ? layer.meta.empty : "No match"));
+    }
+    layer.pane.replaceChildren(fragment);
+    layer.known = new Set(layer.shown.map((at) => layer.rows[at].name));
+    fit();
+  }
+
+  function current() { return layer ? layer.chosen : selected; }
+
+  // Move the selection in the list that is showing
   function select(position) {
-    if (results.length === 0) return;
-    position = Math.max(0, Math.min(results.length - 1, position));
-    if (position === selected) return;
-    list.children[selected]?.classList.remove("selected");
-    selected = position;
-    const row = list.children[selected];
+    const total = layer ? layer.shown.length : results.length;
+    if (total === 0) return;
+    position = Math.max(0, Math.min(total - 1, position));
+    if (position === current()) return;
+    const pane = showing();
+    pane.children[current()]?.classList.remove("selected");
+    if (layer) layer.chosen = position; else selected = position;
+    const row = pane.children[position];
     row.classList.add("selected");
     row.scrollIntoView({ block: "nearest" });
   }
 
-  function run(position) {
-    const index = results[position];
-    if (index !== undefined) post({ action: "run", index });
+  function run() {
+    if (!layer) {
+      const index = results[selected];
+      if (index !== undefined) post({ action: "run", index });
+      return;
+    }
+    const at = layer.shown[layer.chosen];
+    if (at !== undefined) post({ action: "runRow", index: at + 1, name: layer.rows[at].name });
   }
 
   // Input ---------------------------------------------------------------------
-  query.addEventListener("input", () => post({ action: "query", text: query.value }));
+  query.addEventListener("input", () => {
+    if (!layer) return post({ action: "query", text: query.value });
+    layer.chosen = 0;
+    renderRows();
+  });
 
   document.addEventListener("keydown", (event) => {
     const ctrl = event.ctrlKey && !event.metaKey && !event.altKey;
     const k = event.key;
-    if (k === "ArrowDown" || (ctrl && (k === "j" || k === "n"))) { select(selected + 1); }
-    else if (k === "ArrowUp" || (ctrl && (k === "k" || k === "p"))) { select(selected - 1); }
-    else if (k === "Enter") { run(selected); }
-    else if (k === "Escape") { post({ action: "close" }); }
+    if (k === "ArrowDown" || (ctrl && (k === "j" || k === "n"))) { select(current() + 1); }
+    else if (k === "ArrowUp" || (ctrl && (k === "k" || k === "p"))) { select(current() - 1); }
+    else if (k === "Enter") { run(); }
+    else if (k === "Escape") { post({ action: layer ? "back" : "close" }); }
     else return; // anything else goes to the search field
     event.preventDefault();
   });
 
-  list.addEventListener("click", (event) => {
+  pages.addEventListener("click", (event) => {
     const row = event.target.closest(".row");
-    if (row) run(Number(row.dataset.position));
+    if (!row) return;
+    select(Number(row.dataset.position));
+    run();
   });
 
   // Keep the field focused: a click anywhere else in the card gives it back

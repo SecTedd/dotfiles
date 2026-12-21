@@ -4,14 +4,29 @@
 -- While the screen is locked, nothing bound here starts.
 --
 --   shortcuts.bind(mods, key, group, description, pressed [, released [, repeatFn]])
---       binds and enables the hotkey; returns the hs.hotkey
+--       binds and enables the hotkey; returns the hs.hotkey. pressed: a function, or a list (below)
 --   shortcuts.new(...)        same, but not enabled (keys that only apply in one app)
---   shortcuts.add{ group=, key=<label>, description= [, run=fn] [, icon=hs.image, iconTemplate=bool] }
+--   shortcuts.add{ group=, key=<label>, description= [, run=fn | list=] [, icon=hs.image, iconTemplate=bool] }
 --       an entry without a hotkey, e.g. a menu bar click (icon: shown in the panel row)
---   shortcuts.all()           the entries in registration order: { group, key, description, run }
+--   shortcuts.all()           the entries in registration order: { group, key, description, run | list }
 --   shortcuts.label(mods, key)  -> "⌃⌥⌘ T"
 --   shortcuts.guarded(fn [, locked])  fn, doing nothing while the screen is locked
 --       (locked: a function to ask instead of the real lock test, for the health check)
+--
+-- Lists: instead of running something, an entry can open a list of its own in the panel.
+-- ⏎ on it goes one layer down, Esc one layer up again. Its key opens the panel
+-- straight at the list, and closes it when the list is showing. A list:
+--   { placeholder = "Bluetooth devices", hint = "connect / disconnect", glyph = <text>,
+--     empty = "No paired devices", load = function(show) ... end }
+--   placeholder and glyph stand in the search field, hint next to ⏎, empty in a list without
+--   rows; only load is required.
+--   load runs each time the list comes up. It calls show(rows) once the rows are known
+--   (the list appears with them) and again whenever they change (ignored once the list
+--   is left). A row:
+--   { glyph = <text>, name =, status =, tone = "on" | "off" | "busy" | "error", run = fn | list = }
+--   tone colors the status. ⏎ calls run and the panel stays open, or opens the row's
+--   own list a layer further down; a row with neither does nothing.
+--   shortcuts.openList(list)  opens the panel at that list (the panel sets shortcuts.presenter)
 
 local M = { entries = {} }
 
@@ -54,22 +69,32 @@ function M.guarded(fn, locked)
   end
 end
 
+function M.openList(list)
+  if M.presenter then M.presenter(list) end
+end
+
+-- What an entry's key does: the function itself, or for a list, opening it
+-- (the entry then carries the list for the panel)
+local function keyAction(entry, action)
+  if type(action) ~= "table" then return action end
+  entry.list = action
+  return function() M.openList(action) end
+end
+
 local function register(enabled, mods, key, group, description, pressed, released, repeatFn)
+  local entry = M.add({ group = group, key = M.label(mods, key), description = description })
   -- released stays unguarded: letting go only ever stops what a press started
-  pressed = M.guarded(pressed)
+  pressed = M.guarded(keyAction(entry, pressed))
   repeatFn = M.guarded(repeatFn)
   local hotkey = hs.hotkey.new(mods, key, pressed, released, repeatFn)
   if enabled then hotkey:enable() end
-  M.add({
-    group = group,
-    key = M.label(mods, key),
-    description = description,
+  if not entry.list then
     -- From the panel a hold-to-repeat key runs exactly one step
-    run = function()
+    entry.run = function()
       pressed()
       if released then released() end
-    end,
-  })
+    end
+  end
   return hotkey
 end
 
