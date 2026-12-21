@@ -62,6 +62,7 @@ load("windows")  -- ⌃⌥ + Enter/arrows/H/L/U/I/J/K/C: maximize, monitors, hal
 load("windowmode") -- ⌃⌥W: window mode, hjkl move / ⇧hjkl grab an edge and drag it
 load("caffeine") -- menu bar icon / tmux prefix C: keep the display awake
 load("colorpicker") -- ⌃⌥⌘ C: macOS's color sampler, the pixel's hex to the clipboard
+load("audio")    -- ⌃⌥⌘ 8/9/0: Bluetooth devices, next audio output, AirPods mode
 load("panel")    -- ⌃⌥⌘ Space: searchable panel of all shortcuts (Hammerspoon, tmux, fish)
 
 -- Auto-reload: a saved .lua file in the config folder (symlink resolved, so file

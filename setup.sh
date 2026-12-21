@@ -56,6 +56,8 @@ YAZI_PKG="$DOT/.config/yazi/package.toml"
 HAMMERSPOON_CONFIG='~/.config/hammerspoon/init.lua'
 SAMPLER_SRC="$DOT/.config/hammerspoon/modules/colorpicker/sampler.swift"
 SAMPLER_BIN="$DOT/.config/hammerspoon/modules/colorpicker/sampler"
+AUDIO_SRC="$DOT/.config/hammerspoon/modules/audio/helper.swift"
+AUDIO_BIN="$DOT/.config/hammerspoon/modules/audio/helper"
 # The official install command from https://brew.sh
 BREW_INSTALL='/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"'
 
@@ -473,18 +475,21 @@ step_hammerspoon() {
     run open -a Hammerspoon || die "could not start Hammerspoon (is the cask installed?)"
     did "started"
   fi
-  build_color_sampler
+  build_helper "color sampler" "$SAMPLER_SRC" "$SAMPLER_BIN"
+  build_helper "audio" "$AUDIO_SRC" "$AUDIO_BIN"
 }
 
-# The color picker's helper: macOS's color sampler has no Hammerspoon binding
-build_color_sampler() {
-  if [ -x "$SAMPLER_BIN" ] && [ "$SAMPLER_BIN" -nt "$SAMPLER_SRC" ]; then
-    ok "color sampler helper is up to date"
+# build_helper <name> <source> <binary>: what Hammerspoon has no binding for is a small
+# Swift program next to its module (macOS's color sampler; Bluetooth and the AirPods' mode)
+build_helper() {
+  local name=$1 src=$2 bin=$3
+  if [ -x "$bin" ] && [ "$bin" -nt "$src" ]; then
+    ok "$name helper is up to date"
     return
   fi
   has swiftc || die "swiftc is missing (xcode-select --install)"
-  quiet swiftc -O -o "$SAMPLER_BIN" "$SAMPLER_SRC" || die "compiling the color sampler helper failed"
-  did "color sampler helper compiled (modules/colorpicker/sampler)"
+  quiet swiftc -O -o "$bin" "$src" || die "compiling the $name helper failed"
+  did "$name helper compiled (${bin#"$DOT/.config/hammerspoon/"})"
 }
 
 NEW_LOCAL="" # local files created in this run, for the summary

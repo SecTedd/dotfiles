@@ -7,4 +7,8 @@ return {
     --s = { id = "com.tinyspeck.slackmacgap", name = "Slack" },
     --m = false, -- no Spotify here
   },
+  -- audio: outputs that ⌃⌥⌘ 9 (next audio output) skips, by the name macOS shows.
+  audio = {
+    --ignoreOutputs = { "Studio Display Speakers" },
+  },
 }

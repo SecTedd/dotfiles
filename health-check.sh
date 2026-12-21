@@ -56,7 +56,8 @@ IGNORED_FILES=".config/fish/fish_variables .config/lazygit/state.yml .config/laz
   .config/yazi/flavors/x .npmrc
   .ssh/id_ed25519 .DS_Store .config/git/config.local .config/shell/env.local.sh .ssh/config.local
   .config/hammerspoon/config.local.lua .claude/plugins.local.json
-  .config/hammerspoon/modules/colorpicker/sampler .claude/.cc-writes/x"
+  .config/hammerspoon/modules/colorpicker/sampler .config/hammerspoon/modules/audio/helper
+  .claude/.cc-writes/x"
 
 TEMPLATES="git/config.local ssh/config.local shell/env.local.sh hammerspoon/config.local.lua
   claude/plugins.local.json"
@@ -1212,13 +1213,14 @@ check_hammerspoon_apps() {
   done
 }
 
-# The color picker's helper binary, compiled by setup.sh from the Swift source next to it
-check_color_sampler() {
-  local src="$HS_CONFIG/modules/colorpicker/sampler.swift" bin="$HS_CONFIG/modules/colorpicker/sampler"
-  if [ -x "$bin" ] && [ "$bin" -nt "$src" ]; then
-    ok "color sampler helper compiled and newer than its source"
+# check_helper <name> <path under modules/>: a helper binary, compiled by setup.sh from
+# the Swift source next to it
+check_helper() {
+  local name=$1 bin="$HS_CONFIG/modules/$2"
+  if [ -x "$bin" ] && [ "$bin" -nt "$bin.swift" ]; then
+    ok "$name helper compiled and newer than its source"
   else
-    fail "color sampler helper missing or older than sampler.swift: run setup.sh"
+    fail "$name helper missing or older than ${bin##*/}.swift: run setup.sh"
   fi
 }
 
@@ -1278,9 +1280,78 @@ check_panel_motion() {
   fi
 }
 
+# The audio module (modules/audio.lua) without touching a device: its three keys are
+# registered and enabled, the first one with a list that the panel's row carries too,
+# and the Bluetooth list reads sample reports right, also ones of an unexpected shape.
+# Last, the helper is asked for the devices' state the way the list asks: macOS kills
+# it there unless Hammerspoon may use Bluetooth.
+HS_AUDIO_QUERY='local shortcuts, audio = require("core.shortcuts"), require("modules.audio")
+  local keys = {}
+  for _, e in ipairs(shortcuts.all()) do
+    if e.group == "Audio" then keys[#keys + 1] = e.key .. (e.list and " (list)" or "") end
+  end
+  print("KEYS=" .. table.concat(keys, ", "))
+  local lists = 0
+  for _, e in ipairs(require("modules.panel").entries()) do
+    if e.group == "Audio" and e.list then lists = lists + 1 end
+  end
+  print("PANELLISTS=" .. lists)
+  local enabled = 0
+  for _, hotkey in pairs(audio.hotkeys) do if hotkey.enabled then enabled = enabled + 1 end end
+  print("ENABLED=" .. enabled)
+  local report = [[{"SPBluetoothDataType":[{"device_connected":[{"Zeta":{"device_address":"AA:BB:CC:00:11:22",
+    "device_minorType":"Headphones"}}],"device_not_connected":[{"alpha":{"device_address":"11:22:33:44:55:66"}}]}]}]]
+  local parsed = {}
+  for _, d in ipairs(audio.parseDevices(report) or {}) do
+    parsed[#parsed + 1] = d.name .. " " .. d.address .. " " .. tostring(d.kind) .. " " .. tostring(d.connected)
+  end
+  print("PARSED=" .. table.concat(parsed, ", "))
+  print("NODEVICES=" .. #(audio.parseDevices([[{"SPBluetoothDataType":[{}]}]]) or { "unreadable" }))
+  local odd = [[{"SPBluetoothDataType":[{"device_connected":[7,{"Nameless":3},[{"device_address":"AA:BB:CC:00:11:22"}] ],
+    "device_not_connected":"none"}]}]]
+  print("ODDSHAPES=" .. #(audio.parseDevices(odd) or { "unreadable" }))
+  local function status(device)
+    local text, tone = audio.status(device)
+    return text .. " = " .. tone
+  end
+  print("STATUS=" .. table.concat({
+    status({ connected = true, battery = { single = 92 } }),
+    status({ connected = true, battery = { left = 80, right = 75, case = 60 } }),
+    status({ connected = true }), status({ connected = false }),
+    status({ connected = true, busy = "Disconnecting…" }), status({ connected = false, problem = "Could not connect" }),
+  }, ", "))
+  if hs.fs.attributes(audio.helper) then
+    local _, _, kind, code = hs.execute("\"" .. audio.helper .. "\" state")
+    print("HELPER=" .. tostring(kind) .. " " .. tostring(code))
+  end'
+
+check_audio() {
+  local report bad="" expected
+  report="$(with_timeout 10 hs -t 5 -c "$HS_AUDIO_QUERY" 2>&1 </dev/null)"
+  for expected in "KEYS=⌃⌥⌘ 8 (list), ⌃⌥⌘ 9, ⌃⌥⌘ 0" PANELLISTS=1 ENABLED=3 \
+      "PARSED=alpha 11-22-33-44-55-66 nil false, Zeta aa-bb-cc-00-11-22 Headphones true" NODEVICES=0 ODDSHAPES=0 \
+      "STATUS=Connected · 92 % = on, Connected · L 80 %  R 75 %  Case 60 % = on, Connected = on, Not connected = off, Disconnecting… = busy, Could not connect = error"; do
+    has_line "$report" "$expected" || bad="$bad [$expected]"
+  done
+  if [ -z "$bad" ]; then
+    ok "audio module: ⌃⌥⌘ 8 / 9 / 0 registered and on, Bluetooth list reads sample reports (also without devices or of an odd shape)"
+  else
+    fail "audio module (modules/audio.lua) wrong:$bad"
+    detail "$report"
+  fi
+
+  case "$(value_of "$report" HELPER)" in
+    "exit 0") ok "audio helper reads the Bluetooth devices when Hammerspoon starts it" ;;
+    "") ;; # no helper: check_helper has failed already
+    signal*|"exit 134") warn "Bluetooth list: Hammerspoon may not use Bluetooth, add it under System Settings → Privacy & Security → Bluetooth" ;;
+    *) fail "audio helper fails when Hammerspoon starts it: $(value_of "$report" HELPER)" ;;
+  esac
+}
+
 check_hammerspoon() {
   check "Hammerspoon.app installed" test -d /Applications/Hammerspoon.app
-  check_color_sampler
+  check_helper "color sampler" colorpicker/sampler
+  check_helper "audio" audio/helper
 
   local config_path
   config_path="$(defaults read org.hammerspoon.Hammerspoon MJConfigFile 2>/dev/null)"
@@ -1311,6 +1382,7 @@ check_hammerspoon() {
   check_lock_guard
   check_menubar_icons
   check_panel_motion
+  check_audio
   check_hammerspoon_apps
 }
 
