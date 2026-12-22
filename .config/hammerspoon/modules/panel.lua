@@ -7,7 +7,7 @@
 --   Esc, click outside, ⌃⌥⌘ Space   close
 --
 -- An entry can open a list of its own instead (core/shortcuts.lua describes lists;
--- the Bluetooth devices of modules/audio.lua are one): it takes the shortcuts' place,
+-- the Bluetooth devices of modules/bluetooth.lua are one): it takes the shortcuts' place,
 -- typing filters it, ⏎ runs a row and the panel stays open, Esc goes back. A row can
 -- open a further list, so lists stack: ⏎ goes a layer down, Esc a layer up. Such an
 -- entry's own shortcut opens the panel straight at its list.

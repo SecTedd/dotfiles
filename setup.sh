@@ -56,6 +56,8 @@ YAZI_PKG="$DOT/.config/yazi/package.toml"
 HAMMERSPOON_CONFIG='~/.config/hammerspoon/init.lua'
 SAMPLER_SRC="$DOT/.config/hammerspoon/modules/colorpicker/sampler.swift"
 SAMPLER_BIN="$DOT/.config/hammerspoon/modules/colorpicker/sampler"
+BLUETOOTH_SRC="$DOT/.config/hammerspoon/modules/bluetooth/helper.swift"
+BLUETOOTH_BIN="$DOT/.config/hammerspoon/modules/bluetooth/helper"
 AUDIO_SRC="$DOT/.config/hammerspoon/modules/audio/helper.swift"
 AUDIO_BIN="$DOT/.config/hammerspoon/modules/audio/helper"
 # The official install command from https://brew.sh
@@ -476,11 +478,12 @@ step_hammerspoon() {
     did "started"
   fi
   build_helper "color sampler" "$SAMPLER_SRC" "$SAMPLER_BIN"
+  build_helper "Bluetooth" "$BLUETOOTH_SRC" "$BLUETOOTH_BIN"
   build_helper "audio" "$AUDIO_SRC" "$AUDIO_BIN"
 }
 
 # build_helper <name> <source> <binary>: what Hammerspoon has no binding for is a small
-# Swift program next to its module (macOS's color sampler; Bluetooth and the AirPods' mode)
+# Swift program next to its module (macOS's color sampler, Bluetooth, the AirPods' mode)
 build_helper() {
   local name=$1 src=$2 bin=$3
   if [ -x "$bin" ] && [ "$bin" -nt "$src" ]; then

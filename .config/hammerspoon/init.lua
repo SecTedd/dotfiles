@@ -10,6 +10,7 @@
 --     icon.lua         menu bar icons drawn as shapes (claude's bell, caffeine's molecule and moon)
 --     hold.lua         repeat an action while a key is held, with a safety cap (scroll, windowmode)
 --     focused.lua      the window the window keys act on: never this config's own panel (windows, windowmode)
+--     program.lua      run a helper or a system tool in the background (colorpicker, bluetooth, audio)
 --     machine.lua      settings for this Mac from config.local.lua (git-ignored,
 --                      template in templates/hammerspoon/ of the repo)
 --   modules/           one feature per file; a module uses core, never another module.
@@ -62,7 +63,8 @@ load("windows")  -- ⌃⌥ + Enter/arrows/H/L/U/I/J/K/C: maximize, monitors, hal
 load("windowmode") -- ⌃⌥W: window mode, hjkl move / ⇧hjkl grab an edge and drag it
 load("caffeine") -- menu bar icon / tmux prefix C: keep the display awake
 load("colorpicker") -- ⌃⌥⌘ C: macOS's color sampler, the pixel's hex to the clipboard
-load("audio")    -- ⌃⌥⌘ 8/9/0: Bluetooth devices, next audio output, AirPods mode
+load("bluetooth") -- ⌃⌥⌘ 8: the paired Bluetooth devices in the panel, connect / disconnect
+load("audio")    -- ⌃⌥⌘ 9/0: next audio output, AirPods mode
 load("panel")    -- ⌃⌥⌘ Space: searchable panel of all shortcuts (Hammerspoon, tmux, fish)
 
 -- Auto-reload: a saved .lua file in the config folder (symlink resolved, so file

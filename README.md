@@ -14,7 +14,7 @@ work paths live in git-ignored local files (see below), so the same repo serves 
    ```
    `setup.sh` installs the Brewfile packages, links the repo into `~`, installs Oh My Fish, makes
    fish the login shell, installs the tmux plugins and the yazi flavor, points Hammerspoon at its
-   config, compiles its two helpers (color picker, audio), creates the local files from
+   config, compiles its three helpers (color picker, Bluetooth, audio), creates the local files from
    `templates/`, sets the macOS preferences (`macos.sh`) and finishes with the health check.
    It asks for your password twice (sudo to add fish to `/etc/shells`, `chsh` for the login
    shell) and before moving what is in the way aside: existing files, and real folders where the
@@ -81,7 +81,7 @@ that it changed no file in the repo.
 | `.zshenv` `.zprofile` `.zshrc` | zsh: environment only + minimal emergency fallback without saved history (Claude Code's Bash tool runs zsh) |
 | `.config/tmux/` | tmux (prefix `Ctrl-Space`, Catppuccin, Claude Code integration), `window-menu.sh` (Ctrl-Shift-Tab) |
 | `.config/nvim/` | Neovim (LazyVim) |
-| `.config/hammerspoon/` | Hammerspoon: `init.lua`, `core/` (boxes, shortcut registry, toggles, drawn menu bar icons, hold-to-repeat, the window the window keys act on, per-Mac settings), `modules/` (apps, tabs, scroll, chrome, windows, windowmode, claude, caffeine, colorpicker, audio, panel), `data/` (fish shortcuts and plugin-bound tmux keys for the panel) |
+| `.config/hammerspoon/` | Hammerspoon: `init.lua`, `core/` (boxes, shortcut registry, toggles, drawn menu bar icons, hold-to-repeat, the window the window keys act on, programs in the background, per-Mac settings), `modules/` (apps, tabs, scroll, chrome, windows, windowmode, claude, caffeine, colorpicker, bluetooth, audio, panel), `data/` (fish shortcuts and plugin-bound tmux keys for the panel) |
 | `.config/git/` | git config, global attributes (mergiraf) and ignore |
 | `.config/ghostty/` `.config/lazygit/` `.config/bat/` `.config/yazi/` | Terminal, lazygit, bat, yazi |
 | `.claude/` | Claude Code settings, `CLAUDE.md` (how I work with Claude, every project), hook/statusline scripts, the command guard (`claude-guard.sh`, `guard-ask`, `guard-deny`), the read-only mode (`claude-readonly.sh`, `readonly-allow`, `readonly-deny`); no sessions or credentials |
@@ -165,27 +165,35 @@ Motion comes in three kinds, tuned in one table (`MOTION` in `panel.lua`): the c
 from wider and springs into place, and disappears growing and fading; the list's height follows
 its rows on a soft spring; lists trade places sideways, stepping out being stepping in reversed.
 
-### Audio (⌃⌥⌘ 8 / 9 / 0)
+### Bluetooth (⌃⌥⌘ 8)
 
-`modules/audio.lua`, three things macOS offers anyway, without the menu bar:
+`modules/bluetooth.lua`: the paired devices (headphones, mouse, keyboard, …) as a list in the
+panel, `⏎` connects or disconnects one. What macOS offers anyway, without the menu bar.
+
+- **Paired devices only.** Nothing is paired, scanned or made visible, nothing listens on a port
+  and nothing runs between two key presses (no timer, no watcher). Only while the list shows,
+  the devices are read again every 5 seconds.
+- **The helper.** Hammerspoon has no Bluetooth binding, so `modules/bluetooth/helper.swift` does
+  that part (compiled by `setup.sh`). It needs Hammerspoon's Bluetooth permission, which macOS
+  can't ask for: add Hammerspoon by hand under System Settings → Privacy & Security →
+  Bluetooth. Until then the list says so. Names and kinds come from `system_profiler`, so they
+  match System Settings.
+- **Undocumented by Apple:** the battery levels. If a macOS update takes them away, the battery
+  is missing from the list.
+
+### Audio (⌃⌥⌘ 9 / 0)
+
+`modules/audio.lua`, two more things macOS offers anyway:
 
 | Key | Does |
 |---|---|
-| ⌃⌥⌘ 8 | Bluetooth devices: a list in the panel, `⏎` connects or disconnects |
 | ⌃⌥⌘ 9 | next audio output, a box names it |
 | ⌃⌥⌘ 0 | AirPods: noise cancellation ↔ transparency (you hear the switch) |
 
-- **Paired devices only.** Nothing is paired, scanned or made visible, nothing listens on a port
-  and nothing runs between two key presses (no timer, no watcher). Only while the Bluetooth
-  list shows, the devices are read again every 5 seconds.
-- **The helper.** Hammerspoon has no Bluetooth binding and can't reach the AirPods' mode, so
-  `modules/audio/helper.swift` does those parts (compiled by `setup.sh`). It needs Hammerspoon's
-  Bluetooth permission, which macOS can't ask for: add Hammerspoon by hand under System Settings
-  → Privacy & Security → Bluetooth. Until then the list says so. Names and kinds come from
-  `system_profiler`, so they match System Settings.
-- **Undocumented by Apple:** the battery levels and the listening mode. If a macOS update takes
-  them away, the battery is missing from the list, and ⌃⌥⌘ 0 says "No AirPods connected" or
-  shows an error box.
+- **The helper.** Hammerspoon can't reach the AirPods' mode, so `modules/audio/helper.swift`
+  does that part (compiled by `setup.sh`). It holds no Bluetooth code and needs no permission.
+- **Undocumented by Apple:** the listening mode. If a macOS update takes it away, ⌃⌥⌘ 0 says
+  "No AirPods connected" or shows an error box.
 - **Outputs to skip** (e.g. a display's speakers): `audio = { ignoreOutputs = { … } }` in
   `config.local.lua`.
 

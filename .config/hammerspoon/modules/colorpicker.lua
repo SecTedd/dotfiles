@@ -8,6 +8,7 @@
 
 local ui = require("core.ui")
 local shortcuts = require("core.shortcuts")
+local program = require("core.program")
 
 local M = {}
 
@@ -17,23 +18,25 @@ M.colorSpace = "sRGB"
 
 M.sampler = hs.configdir .. "/modules/colorpicker/sampler"
 
-local running = nil
+local CANCELLED = 1 -- the sampler's exit code after Esc
+
+local picking = false
 
 function M.pick()
-  if running and running:isRunning() then return end
-  if not hs.fs.attributes(M.sampler) then
+  if picking then return end
+  if program.missing(M.sampler) then
     return ui.error("Color picker: helper missing (modules/colorpicker/sampler)\nrun ~/dotfiles/setup.sh")
   end
-  running = hs.task.new(M.sampler, function(code, out, err)
-    running = nil
+  picking = true
+  program.start(M.sampler, { M.colorSpace }, function(code, out, err)
+    picking = false
     local hex = out:match("#%x%x%x%x%x%x")
     if code == 0 and hex then
       hs.pasteboard.setContents(hex)
-    elseif code ~= 1 then -- 1 = cancelled with Esc
-      ui.error("Color picker: " .. (err ~= "" and err or ("helper exited with " .. code)))
+    elseif code ~= CANCELLED then
+      ui.error("Color picker: " .. program.failure(code, err))
     end
-  end, { M.colorSpace })
-  running:start()
+  end)
 end
 
 M.hotkey = shortcuts.bind({ "ctrl", "alt", "cmd" }, "c", "General", "Pick a pixel's color: hex to the clipboard", M.pick)

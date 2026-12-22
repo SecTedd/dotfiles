@@ -10,6 +10,7 @@
 .config/yazi/flavors/
 # compiled by setup.sh from the .swift file next to each
 .config/hammerspoon/modules/colorpicker/sampler
+.config/hammerspoon/modules/bluetooth/helper
 .config/hammerspoon/modules/audio/helper
 
 # Machine-specific settings (identity, hosts, work paths), see README.
