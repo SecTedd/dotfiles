@@ -1,8 +1,9 @@
 <!doctype html>
 <!-- The shortcut panel's window content (modules/panel.lua loads it into an
      hs.webview). Lua <-> JS:
-       Lua -> JS   panelSetEntries(entries)   all entries for this opening
+       Lua -> JS   panelSetEntries(entries, number)  all entries, and which collection they are
                    panelSetResults(indices)   entries to show, in rank order
+                   panelWaiting(bool)         what shows is still being read: ⏎ does nothing yet
                    panelShow()                the card appears: reset the query, focus the field
                    panelFade()                the card fades out (the window is hidden after it)
                    panelHide()                back to an invisible card on the shortcuts
@@ -11,7 +12,7 @@
                    panelSetRows(rows)         the showing list's rows anew: { glyph, name, status, tone }
                    panelUp()                  one layer up: what was left comes back as it was
        JS -> Lua   postMessage({ action: "query", text })
-                   postMessage({ action: "run", index })
+                   postMessage({ action: "run", index, collection })
                    postMessage({ action: "runRow", index, name })   ⏎ on a row of a list
                    postMessage({ action: "back" })            Esc in a list: one layer up
                    postMessage({ action: "close" })
@@ -145,6 +146,9 @@
     color: var(--overlay1); font-size: 12px;
   }
   .footer kbd { color: var(--subtext0); }
+  /* ⏎ waits for a reading: its hint fades, but only if that lasts (a usual one is
+     through before the delay is) */
+  .card.waiting #enter { opacity: 0.35; transition: opacity 150ms ease-out 200ms; }
 </style>
 </head>
 <body>
@@ -159,7 +163,7 @@
   </div>
   <div class="footer">
     <span><kbd>⌃J</kbd> <kbd>⌃K</kbd> move</span>
-    <span><kbd>⏎</kbd> <span id="enterHint">run</span></span>
+    <span id="enter"><kbd>⏎</kbd> <span id="enterHint">run</span></span>
     <span><kbd>Esc</kbd> <span id="escHint">close</span></span>
   </div>
 </div>
@@ -180,6 +184,7 @@
   const SHORTCUTS = { placeholder: query.placeholder, glyph: icon.textContent, hint: enterHint.textContent };
 
   let entries = [];   // all entries, by index (1-based from Lua)
+  let collection = 0; // which collection of entries these are; Lua hears it with ⏎
   let results = [];   // indices currently shown, in rank order
   let selected = 0;   // position in results
   let known = null;   // the indices shown before the last change (null: nothing shown yet)
@@ -197,11 +202,14 @@
   const post = (msg) => window.webkit.messageHandlers.panel.postMessage(msg);
 
   // Lua -> JS -----------------------------------------------------------------
-  window.panelSetEntries = (list) => {
+  window.panelSetEntries = (list, number) => {
     entries = [];
     for (const e of list) entries[e.index] = e;
+    collection = number;
     known = null;
   };
+
+  window.panelWaiting = (on) => card.classList.toggle("waiting", on);
 
   window.panelSetResults = (indices) => {
     results = indices;
@@ -415,7 +423,7 @@
   function run() {
     if (!layer) {
       const index = results[selected];
-      if (index !== undefined) post({ action: "run", index });
+      if (index !== undefined) post({ action: "run", index, collection });
       return;
     }
     const at = layer.shown[layer.chosen];
@@ -446,6 +454,9 @@
     select(Number(row.dataset.position));
     run();
   });
+
+  // The card starts to appear before the window has the keyboard; the field takes it then
+  window.addEventListener("focus", () => query.focus());
 
   // Keep the field focused: a click anywhere else in the card gives it back
   document.addEventListener("mousedown", (event) => {

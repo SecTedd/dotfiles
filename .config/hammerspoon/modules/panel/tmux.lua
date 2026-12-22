@@ -1,9 +1,11 @@
--- tmux shortcuts for the panel, read live from the running tmux server.
+-- tmux shortcuts for the panel, read from the running tmux server.
 --
 -- `tmux list-keys -N -T <table>` lists every binding that carries a note.
 -- tmux's own defaults have notes; ours get them in tmux.conf with `bind -N "..."`
 -- (the health check insists on it), so a new binding shows up here by itself.
 -- A key is "ours" when tmux.conf binds it, everything else is "built-in".
+-- The panel opens with the keys as last read (entries) and has them read again
+-- (read); changed keys then replace the ones on screen.
 --
 -- Running one: `tmux send-keys -K -c <client> <keys>` sends the keys to the most
 -- recently used tmux client as if typed, so the binding runs like a key press.
@@ -79,17 +81,20 @@ function M.send(keys)
   hs.task.new(M.tmux, nil, args):start()
 end
 
--- Entries for the panel: ours first, then tmux's built-ins
---   { source = "tmux", group, key, description, run }
-function M.entries()
-  local mine, builtin = {}, {}
-  local isOurs = ours()
-  -- all tables in one tmux call, separated by marker lines
+-- The shell command that asks tmux: all tables in one call, separated by marker lines
+function M.command()
   local cmd = {}
   for _, t in ipairs(TABLES) do
     cmd[#cmd + 1] = "echo '== " .. t.name .. "'; " .. M.tmux .. " list-keys -N -T " .. t.name .. " 2>/dev/null"
   end
-  local all = hs.execute(table.concat(cmd, "; ")) or ""
+  return table.concat(cmd, "; ")
+end
+
+-- parse(answer): what M.command printed -> entries, ours first, then tmux's built-ins
+--   { source = "tmux", group, key, description, run }
+function M.parse(all)
+  local mine, builtin = {}, {}
+  local isOurs = ours()
   local sections = {}
   local current
   for line in all:gmatch("[^\n]+") do
@@ -122,6 +127,33 @@ function M.entries()
   end
   for _, entry in ipairs(builtin) do mine[#mine + 1] = entry end
   return mine
+end
+
+local answer = ""   -- what tmux printed at the last reading; nothing before the first
+local reading = nil -- the task while tmux is being asked
+local heard = nil   -- who hears how the reading under way went
+
+-- The entries from the last reading. Asking tmux takes 25-55 ms, which an opening
+-- panel must not wait for
+function M.entries()
+  return M.parse(answer)
+end
+
+-- read(done): ask tmux in the background, then done(changed): whether its keys differ
+-- from the last reading. One reading at a time; a call during it only takes over done
+function M.read(done)
+  heard = done
+  if reading then return end
+  reading = hs.task.new("/bin/sh", function(_, out)
+    reading = nil
+    local before = answer
+    answer = out or ""
+    heard(answer ~= before)
+  end, { "-c", M.command() })
+  if not reading:start() then
+    reading = nil
+    done(false)
+  end
 end
 
 return M

@@ -1,7 +1,7 @@
 -- The panel's entries, collected from the three sources:
 --   Hammerspoon  core/shortcuts.lua (every hotkey is bound through it)
---   tmux         live from the running server (modules/panel/tmux.lua) plus the
---                plugin-bound keys from data/shortcuts.lua
+--   tmux         the running server's keys as last read (modules/panel/tmux.lua) plus
+--                the plugin-bound keys from data/shortcuts.lua
 --   fish         data/shortcuts.lua
 --
 -- An entry: { source, group, key, description, index, words, run | copy | list, icon, iconTemplate }
@@ -68,5 +68,9 @@ function M.all()
   end
   return out
 end
+
+-- read(done): have the source that can change, tmux, read again in the background,
+-- then done(changed): whether all() gives other entries now
+M.read = tmux.read
 
 return M

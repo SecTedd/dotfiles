@@ -1031,7 +1031,12 @@ HS_QUERY='print("ACC=" .. tostring(hs.accessibilityState())); print("DIR=" .. hs
   print("MODULES=" .. table.concat(names, " ")); print("FAILED=" .. table.concat(failedModules or {}, " "))
   print("WATCHER=" .. tostring(configWatcher ~= nil))
   local okr, reg = pcall(function() return #require("core.shortcuts").all() end); print("SHORTCUTS=" .. (okr and reg or 0))
-  local okt, tm = pcall(function() return #require("modules.panel.tmux").entries() end); print("TMUXENTRIES=" .. (okt and tm or 0))
+  local okt, tm = pcall(function() local t = require("modules.panel.tmux"); return #t.parse(hs.execute(t.command()) or "") end)
+  print("TMUXENTRIES=" .. (okt and tm or 0))
+  local execute, waits = hs.execute, 0; hs.execute = function(...) waits = waits + 1; return execute(...) end
+  pcall(require("modules.panel.entries").all); hs.execute = execute; print("OPENWAITS=" .. waits)
+  local panel = modules and modules.panel or {}; local open = panel.webview ~= nil and panel.webview:isVisible()
+  print("PANELTIMER=" .. (open and "open" or tostring(panel.refresher ~= nil)))
   for f in string.gmatch(os.getenv("HSLUA") or "", "[^\n]+") do local fn, err = loadfile(f); if not fn then print("SYNTAX=" .. tostring(err)) end end'
 
 # Ask Hammerspoon (hard timeout: the hs CLI can hang; it also waits on a non-tty stdin)
@@ -1100,6 +1105,18 @@ check_hammerspoon_report() {
   else
     fail "shortcut panel: only ${registered:-0} Hammerspoon shortcuts registered"
   fi
+
+  if [ "$(value_of "$report" OPENWAITS)" = "0" ]; then
+    ok "shortcut panel: collecting its entries waits for no program (tmux's keys as last read)"
+  else
+    fail "shortcut panel: collecting its entries runs a program and waits for it, on every opening"
+  fi
+
+  case "$(value_of "$report" PANELTIMER)" in
+    false) ok "shortcut panel: closed, so no list is being read again (no refresh timer)" ;;
+    open) info "shortcut panel is open: its refresh timer was not checked" ;;
+    *) fail "shortcut panel: a list's refresh timer runs although the panel is closed" ;;
+  esac
 
   if [ -f "$HS_CONFIG/modules/panel/panel.html" ]; then
     ok "shortcut panel page (modules/panel/panel.html) present"
@@ -1296,6 +1313,7 @@ HS_AUDIO_QUERY='local shortcuts, audio = require("core.shortcuts"), require("mod
     if e.group == "Audio" and e.list then lists = lists + 1 end
   end
   print("PANELLISTS=" .. lists)
+  print("REFRESH=" .. tostring(audio.deviceList.refresh))
   local enabled = 0
   for _, hotkey in pairs(audio.hotkeys) do if hotkey.enabled then enabled = enabled + 1 end end
   print("ENABLED=" .. enabled)
@@ -1328,7 +1346,7 @@ HS_AUDIO_QUERY='local shortcuts, audio = require("core.shortcuts"), require("mod
 check_audio() {
   local report bad="" expected
   report="$(with_timeout 10 hs -t 5 -c "$HS_AUDIO_QUERY" 2>&1 </dev/null)"
-  for expected in "KEYS=⌃⌥⌘ 8 (list), ⌃⌥⌘ 9, ⌃⌥⌘ 0" PANELLISTS=1 ENABLED=3 \
+  for expected in "KEYS=⌃⌥⌘ 8 (list), ⌃⌥⌘ 9, ⌃⌥⌘ 0" PANELLISTS=1 REFRESH=5 ENABLED=3 \
       "PARSED=alpha 11-22-33-44-55-66 nil false, Zeta aa-bb-cc-00-11-22 Headphones true" NODEVICES=0 ODDSHAPES=0 \
       "STATUS=Connected · 92 % = on, Connected · L 80 %  R 75 %  Case 60 % = on, Connected = on, Not connected = off, Disconnecting… = busy, Could not connect = error"; do
     has_line "$report" "$expected" || bad="$bad [$expected]"

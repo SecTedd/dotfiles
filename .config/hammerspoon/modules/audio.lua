@@ -5,7 +5,8 @@
 --
 -- Another way to reach what macOS offers anyway, for paired devices only: nothing is
 -- paired, scanned or made visible. Everything happens on a key press; no timer and no
--- watcher runs in between.
+-- watcher runs in between. Only while the Bluetooth list shows, its devices are read
+-- again every few seconds (the panel's timer, gone with the list).
 --
 -- Hammerspoon has no Bluetooth binding and can't reach the AirPods' mode, so a small
 -- helper does those parts: audio/helper.swift, compiled by setup.sh into audio/helper
@@ -27,6 +28,7 @@ M.helper = hs.configdir .. "/modules/audio/helper"
 local PROFILER = "/usr/sbin/system_profiler"
 local MODS = { "ctrl", "alt", "cmd" }
 local NO_AIRPODS = 3 -- the helper's exit code when no connected device has a listening mode
+local REFRESH = 5    -- s between two reads of the devices while their list shows
 
 local GLYPH = { -- Nerd Font, Material Design set
   bluetooth = utf8.char(0xF00AF), headphones = utf8.char(0xF02CB), headset = utf8.char(0xF02CE),
@@ -232,8 +234,19 @@ local function messageRow(name, status)
   return { { glyph = GLYPH.bluetooth, name = name, status = status, tone = "error" } }
 end
 
--- The devices as rows; ⏎ on one calls toggle(device)
-local function deviceRows(devices, toggle)
+-- The list's state outlives one coming-up of the list: the panel has it read again
+-- while it shows, and a connect can still be under way when it comes up the next time
+local devices = {}    -- the paired devices as last read
+local present = nil   -- shows rows in the list as it is up now (the panel's show)
+local reads = 0       -- counts the reads, so the answer to an earlier one is dropped
+local reading = false -- the latest read is still under way
+local working = false -- a connect or disconnect is; nothing else starts meanwhile
+local failed = {}     -- address -> what went wrong there; gone with its next try or coming-up
+
+local toggle -- defined below (a row calls it, and it shows the rows)
+
+-- The devices as rows; ⏎ on one connects or disconnects it
+local function showDevices()
   local rows = {}
   for i, device in ipairs(devices) do
     local status, tone = M.status(device)
@@ -242,47 +255,53 @@ local function deviceRows(devices, toggle)
       status = status, tone = tone, run = function() toggle(device) end,
     }
   end
-  return rows
+  present(rows)
 end
 
--- One opening of the list: read the devices and show them; ⏎ on a row connects or
--- disconnects that device, then everything is read again
-local function openDevices(show)
-  local devices = {}
-  local working = false
-  local load
+local function read()
+  reads = reads + 1
+  local mine = reads
+  reading = true
+  readDevices(function(found, name, status)
+    if mine ~= reads then return end
+    reading = false
+    if working then return end -- its row shows the progress; it ends with a read of its own
+    if not found then return present(messageRow(name, status)) end
+    devices = found
+    for _, device in ipairs(devices) do device.problem = failed[device.address] end
+    showDevices()
+  end)
+end
 
-  local function toggle(device)
-    if working then return end
-    working = true
-    device.problem = nil
-    device.busy = device.connected and "Disconnecting…" or "Connecting…"
-    show(deviceRows(devices, toggle))
-    start(M.helper, { device.connected and "disconnect" or "connect", device.address }, function(code)
-      working = false
-      if code == 0 then return load() end
-      device.busy = nil
-      device.problem = device.connected and "Could not disconnect" or "Could not connect"
-      show(deviceRows(devices, toggle))
-    end)
-  end
+toggle = function(device)
+  if working then return end
+  working = true
+  failed[device.address], device.problem = nil, nil
+  device.busy = device.connected and "Disconnecting…" or "Connecting…"
+  showDevices()
+  start(M.helper, { device.connected and "disconnect" or "connect", device.address }, function(code)
+    working = false
+    if code == 0 then return read() end
+    device.busy = nil
+    device.problem = device.connected and "Could not disconnect" or "Could not connect"
+    failed[device.address] = device.problem
+    showDevices()
+  end)
+end
 
-  load = function()
-    readDevices(function(read, name, status)
-      if not read then return show(messageRow(name, status)) end
-      devices = read
-      show(deviceRows(devices, toggle))
-    end)
-  end
-
-  load()
+-- The list comes up (the panel hands a new show), or is due for its refresh (the same one)
+local function loadDevices(show)
+  if show ~= present then failed = {} end
+  present = show
+  if working then return showDevices() end
+  if not reading then read() end
 end
 
 ---------------------------------------------------------------------------
 
 M.deviceList = {
   placeholder = "Bluetooth devices", hint = "connect / disconnect", glyph = GLYPH.bluetooth,
-  empty = "No paired devices", load = openDevices,
+  empty = "No paired devices", load = loadDevices, refresh = REFRESH,
 }
 
 M.hotkeys = {

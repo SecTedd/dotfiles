@@ -17,12 +17,16 @@
 -- ⏎ on it goes one layer down, Esc one layer up again. Its key opens the panel
 -- straight at the list, and closes it when the list is showing. A list:
 --   { placeholder = "Bluetooth devices", hint = "connect / disconnect", glyph = <text>,
---     empty = "No paired devices", load = function(show) ... end }
+--     empty = "No paired devices", load = function(show) ... end, refresh = <seconds> }
 --   placeholder and glyph stand in the search field, hint next to ⏎, empty in a list without
 --   rows; only load is required.
 --   load runs each time the list comes up. It calls show(rows) once the rows are known
---   (the list appears with them) and again whenever they change (ignored once the list
---   is left). A row:
+--   and again whenever they change (ignored once the list is left). The list comes up at
+--   once with the rows of its last reading, and ⏎ does nothing until show brings new ones;
+--   only a list never read before waits for them.
+--   refresh: while the list shows, load runs again that often, with the same show, so it
+--   must cope with being called while its last reading or a row's action is under way.
+--   A row:
 --   { glyph = <text>, name =, status =, tone = "on" | "off" | "busy" | "error", run = fn | list = }
 --   tone colors the status. ⏎ calls run and the panel stays open, or opens the row's
 --   own list a layer further down; a row with neither does nothing.

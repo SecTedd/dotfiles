@@ -139,7 +139,7 @@ also searchable by name: `ctrl l`, `cmd`, `enter`), `⌃J`/`⌃K` move, `⏎` or
 `Esc` or a click outside closes. Three sources, two of them maintenance-free:
 
 - **Hammerspoon:** the registry (`core/shortcuts.lua`); a global hotkey can't exist without being listed.
-- **tmux:** read live from `tmux list-keys -N`. tmux's defaults carry notes; ours get them with
+- **tmux:** read from `tmux list-keys -N`. tmux's defaults carry notes; ours get them with
   `bind -N "…"` in `tmux.conf` (the health check fails on a binding without one). `⏎` sends the
   keys to your active tmux client, so the binding runs like a key press.
 - **fish needs extra treatment:** fish has no descriptions to read, so its useful built-ins and
@@ -152,7 +152,14 @@ in place of the function; `core/shortcuts.lua` describes the format). `⏎` on i
 down, `Esc` one layer up again, where the list you left is as you left it (query, selection); a
 row can open a further list. Typing filters the list, `⏎` on a row runs it and the panel stays
 open, and the entry's own key opens the panel straight at its list (pressed again, it closes
-it). A list only appears once its rows are known.
+it).
+
+Nothing that comes up waits for its rows. The shortcuts and every list show at once with the
+rows of their last reading and are read anew in the background (asking tmux takes 25–55 ms, the
+Bluetooth devices 100 ms); the new rows replace the ones on screen. Until they are in, `⏎` does
+nothing, and its hint in the footer fades if that lasts. Only a list that was never read waits
+for its first rows. A list can ask to be read again every few seconds while it shows
+(`refresh`); that timer ends when the list is left or the panel closes.
 
 Motion comes in three kinds, tuned in one table (`MOTION` in `panel.lua`): the card appears
 from wider and springs into place, and disappears growing and fading; the list's height follows
@@ -169,7 +176,8 @@ its rows on a soft spring; lists trade places sideways, stepping out being stepp
 | ⌃⌥⌘ 0 | AirPods: noise cancellation ↔ transparency (you hear the switch) |
 
 - **Paired devices only.** Nothing is paired, scanned or made visible, nothing listens on a port
-  and nothing runs between two key presses (no timer, no watcher).
+  and nothing runs between two key presses (no timer, no watcher). Only while the Bluetooth
+  list shows, the devices are read again every 5 seconds.
 - **The helper.** Hammerspoon has no Bluetooth binding and can't reach the AirPods' mode, so
   `modules/audio/helper.swift` does those parts (compiled by `setup.sh`). It needs Hammerspoon's
   Bluetooth permission, which macOS can't ask for: add Hammerspoon by hand under System Settings

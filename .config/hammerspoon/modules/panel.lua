@@ -12,13 +12,18 @@
 -- open a further list, so lists stack: ⏎ goes a layer down, Esc a layer up. Such an
 -- entry's own shortcut opens the panel straight at its list.
 --
+-- Nothing that comes up waits for its rows: the shortcuts and every list show at once
+-- with the rows of their last reading and are read anew in the background, and the
+-- new rows replace the ones on screen. ⏎ does nothing until they are in. A list can
+-- ask to be read again every few seconds while it shows; no timer outlives that.
+--
 -- Files
 --   panel.lua            this: the window (hs.webview), its JS bridge, show/hide, ⏎
 --   panel/panel.html     the page: Catppuccin card, search field with count, list, footer
 --   panel/entries.lua    collects the entries (Hammerspoon registry, tmux, fish data)
 --   panel/search.lua     fzf --filter over the entries + modifier/key-aware ranking
 --   panel/keys.lua       key labels: parsing, search words, query hints
---   panel/tmux.lua       tmux bindings read live, key presses sent to the active client
+--   panel/tmux.lua       tmux bindings read in the background, key presses sent to the active client
 --   ../data/shortcuts.lua  fish entries and plugin-bound tmux keys (data only)
 --
 -- The window is created at load and shown/hidden, so opening is instant. Unused
@@ -99,17 +104,19 @@ local MOTION = {
 local widest = math.max(MOTION.APPEAR_SCALE, MOTION.DISAPPEAR_SCALE)
 LAYOUT.MARGIN = SHADOW + math.ceil(LAYOUT.MAX_WIDTH * (widest - 1) / 2)
 
-local FOCUS_DELAY = 0.03 -- s between showing the window and focusing the search field
 local RUN_DELAY = 0.05   -- s between giving the focus back and running the chosen action
 local IDLE_RELEASE = 600 -- s unused after which the window and its WebKit process are released
 
 ---------------------------------------------------------------------------
 -- State of one opening
 
-local index = nil    -- search index over the current entries (search.index)
+local index = nil    -- search index over the current entries (search.index), numbered
+local collections = 0 -- counts the indexes, so ⏎ on the rows of an earlier one is dropped
+local sent = nil     -- the index whose entries the page has
+local query = ""     -- what the search field holds while the shortcuts show
 local previous = nil -- window or app that had the focus before the panel opened
 local pageReady = false -- panel.html finished loading in the current window
-local pending = nil -- a show() waiting for the page to load: { list =, rows = }
+local pending = nil -- a show() waiting for the page to load: { list = }
 local closing = nil -- timer while the card fades out, before the window is hidden
 local idleTimer = nil
 
@@ -117,13 +124,42 @@ local idleTimer = nil
 -- ⏎ on an entry or a row that has a list goes one layer down, Esc one up
 local stack = {}      -- the open lists; the last one is showing, none: the shortcuts are
 local shownRows = {}  -- the showing list's rows, as last sent to the page
-local loading = 0     -- counts the loads, so rows arriving for an earlier one are dropped
+local loading = 0     -- counts the readings, so rows arriving for an earlier one are dropped
+-- M.refresher: the timer that has the showing list read again, while it asks for that
+
+-- Whatever comes up shows at once, with the rows of its last reading, and is read
+-- anew in the background; the new rows replace the ones on screen. Until they are
+-- in, ⏎ does nothing: the rows it would act on are from before
+local entriesWaiting = false -- the shortcuts are being read
+local rowsWaiting = false    -- the showing list is, and its rows are remembered ones
+local remembered = setmetatable({}, { __mode = "k" }) -- list -> its rows as last read
 
 local function js(code)
-  M.webview:evaluateJavaScript(code)
+  if pageReady then M.webview:evaluateJavaScript(code) end
 end
 
 local createWindow -- defined below (needs hide/show)
+
+local function isOpen()
+  return M.webview ~= nil and M.webview:isVisible() and not closing
+end
+
+local function waiting()
+  if #stack > 0 then return rowsWaiting end
+  return entriesWaiting
+end
+
+-- The page shows that ⏎ waits, if that lasts
+local function showWaiting()
+  js("panelWaiting(" .. tostring(waiting()) .. ")")
+end
+
+-- Collect the entries as they are now
+local function collect()
+  collections = collections + 1
+  index = search.index(entries.all())
+  index.number = collections
+end
 
 -- What the page needs per entry (no functions)
 local function pageEntries()
@@ -138,10 +174,29 @@ local function pageEntries()
   return out
 end
 
+-- Show these entries of the index; the page gets a new index's entries first
 local function showResults(list)
+  if sent ~= index then
+    sent = index
+    js(("panelSetEntries(%s, %d)"):format(hs.json.encode(pageEntries()), index.number))
+  end
   local indices = {}
   for i, e in ipairs(list) do indices[i] = e.index end
   js("panelSetResults(" .. hs.json.encode(indices) .. ")")
+end
+
+-- Read the shortcuts anew (tmux's keys can have changed); other entries replace the
+-- ones on screen, under the query as it stands
+local function readEntries()
+  entriesWaiting = true
+  entries.read(function(changed)
+    if not isOpen() then return end
+    entriesWaiting = false
+    showWaiting()
+    if not changed then return end
+    collect()
+    search.query(index, query, showResults)
+  end)
 end
 
 -- What the page needs per row of an opened list (no functions)
@@ -153,57 +208,81 @@ local function pageRows(rows)
   return out
 end
 
-local function leaveLists()
-  stack, shownRows = {}, {}
+-- No list is being read any more: rows that still arrive are dropped, and the
+-- showing list's refresh ends
+local function dropReading()
   loading = loading + 1
+  if M.refresher then M.refresher:stop(); M.refresher = nil end
 end
 
--- The page's call that brings a list up with its rows, one layer down.
+local function leaveLists()
+  stack, shownRows, rowsWaiting = {}, {}, false
+  dropReading()
+end
+
+-- The page's call that brings a list up with shownRows, one layer down.
 -- move: "down", or "none": the panel is opening straight at it
-local function listCall(list, rows, move)
+local function listCall(list, move)
   local meta = {
     placeholder = list.placeholder or "", hint = list.hint or "",
     glyph = list.glyph or "", empty = list.empty or "",
   }
-  return ("panelOpenList(%s, %s, %q)"):format(hs.json.encode(meta), hs.json.encode(pageRows(rows)), move)
+  return ("panelOpenList(%s, %s, %q)"):format(hs.json.encode(meta), hs.json.encode(pageRows(shownRows)), move)
 end
 
-local function sendRows(rows)
-  js("panelSetRows(" .. hs.json.encode(pageRows(rows)) .. ")")
+local function sendRows()
+  js("panelSetRows(" .. hs.json.encode(pageRows(shownRows)) .. ")")
 end
 
--- Read a list's rows. The first ones go to present(rows); later ones replace the
--- showing list's rows
+-- Read the list that comes up. With rows remembered from its last reading it comes up
+-- at once and ⏎ waits for the new ones; a list never read before comes up with its
+-- first rows, so it only appears with something in it. present(): bring the list up
+-- with shownRows. Later rows replace the ones on screen, also those of the readings a
+-- list asks for while it shows (its refresh)
 local function readRows(list, present)
-  loading = loading + 1
+  dropReading()
   local mine = loading
+  local known = remembered[list]
+  shownRows, rowsWaiting = known or {}, known ~= nil
   local presented = false
-  list.load(function(rows)
-    if mine ~= loading or not M.webview then return end
-    shownRows = rows
-    if presented then return sendRows(rows) end
+
+  local function bringUp()
+    if presented then sendRows() else present() end
     presented = true
-    present(rows)
-  end)
+    showWaiting()
+  end
+
+  local function show(rows)
+    if mine ~= loading or not M.webview then return end
+    remembered[list], shownRows, rowsWaiting = rows, rows, false
+    bringUp()
+  end
+
+  if known then bringUp() end
+  list.load(show)
+  if list.refresh then
+    M.refresher = hs.timer.doEvery(list.refresh, function()
+      if isOpen() then list.load(show) else dropReading() end
+    end)
+  end
 end
 
--- One layer down: the list takes the place of what is showing, once its rows are
--- there, so a list only appears with something in it
+-- One layer down: the list takes the place of what is showing
 local function descend(list)
-  readRows(list, function(rows)
+  readRows(list, function()
     stack[#stack + 1] = list
-    js(listCall(list, rows, "down"))
+    js(listCall(list, "down"))
   end)
 end
 
 -- One layer up: the page brings back what was left, as it was; a list is then read anew
 local function ascend()
   stack[#stack] = nil
-  shownRows = {}
-  loading = loading + 1
   js("panelUp()")
   local below = stack[#stack]
-  if below then readRows(below, sendRows) end
+  if below then return readRows(below, sendRows) end
+  leaveLists()
+  showWaiting()
 end
 
 -- Frame on the screen of the active window
@@ -220,6 +299,14 @@ local function place()
     w = w, h = h,
   })
   js("document.documentElement.style.setProperty('--width', '" .. cardW .. "px')")
+end
+
+local hammerspoon = hs.application.applicationForPID(hs.processInfo.processID)
+
+-- Give the shown window the keyboard. show() made it Hammerspoon's key window, so activating
+-- the app is enough; looking the window up to focus it took 30 ms on every opening
+local function takeFocus()
+  hammerspoon:activate()
 end
 
 local function focusPrevious()
@@ -252,10 +339,6 @@ function M.warm()
   releaseWhenIdle()
 end
 
-local function isOpen()
-  return M.webview ~= nil and M.webview:isVisible() and not closing
-end
-
 local function putAway()
   if closing then closing:stop(); closing = nil end
   js("panelHide()") -- reset the page while it still renders (a hidden webview defers scripts)
@@ -279,28 +362,28 @@ local function hide(afterwards)
   closing = hs.timer.doAfter(MOTION.DISAPPEAR_MS / 1000, putAway)
 end
 
--- show([list, rows]): open the panel, at that list with its rows if given
-local function show(list, rows)
+-- show([list]): open the panel, at that list (with shownRows) if given
+local function show(list)
   if closing then putAway() end
   M.warm()
-  if not pageReady then pending = { list = list, rows = rows }; return end -- shown by the navigation callback
+  if not pageReady then pending = { list = list }; return end -- shown by the navigation callback
   if idleTimer then idleTimer:stop(); idleTimer = nil end
   previous = hs.window.frontmostWindow() or hs.application.frontmostApplication()
-  index = search.index(entries.all())
-  js("panelSetEntries(" .. hs.json.encode(pageEntries()) .. ")")
+  collect()
+  query = ""
   showResults(index.entries)
   if list then
     stack = { list }
-    js(listCall(list, rows, "none"))
+    js(listCall(list, "none"))
   else
     leaveLists()
   end
   place()
+  js("panelShow()") -- the card appears with the window; the page focuses its field once it has the keyboard
   M.webview:show()
-  local win = M.webview:hswindow()
-  if win then win:focus() else hs.application.get("org.hammerspoon.Hammerspoon"):activate() end
-  -- the field can take the focus once the window is key, a moment later
-  hs.timer.doAfter(FOCUS_DELAY, function() js("panelShow()") end)
+  takeFocus()
+  readEntries()
+  showWaiting()
 end
 
 function M.toggle()
@@ -314,7 +397,7 @@ function M.showList(list)
   M.warm()
   releaseWhenIdle() -- from now, so the window can't be released while the rows are read
   leaveLists()
-  readRows(list, function(rows) show(list, rows) end)
+  readRows(list, function() show(list) end)
 end
 
 -- Every entry, in display order (the health check counts them)
@@ -323,9 +406,11 @@ M.entries = entries.all
 ---------------------------------------------------------------------------
 -- Messages from the page
 
-local function run(i)
+-- ⏎ on a shortcut. The page names the collection its rows are from, so ⏎ pressed
+-- while newer entries were on their way can't hit another one
+local function run(i, number)
   local e = index and index.entries[i]
-  if not e then return end
+  if not e or number ~= index.number or waiting() then return end
   if e.list then
     descend(e.list)
   elseif e.run then
@@ -343,7 +428,7 @@ end
 -- rows that changed on the way here can't make ⏎ hit another one
 local function runRow(position, name)
   local row = shownRows[position]
-  if not row or (row.name or "") ~= name then return end
+  if not row or (row.name or "") ~= name or waiting() then return end
   if row.list then descend(row.list) elseif row.run then row.run() end
 end
 
@@ -351,9 +436,10 @@ local bridge = hs.webview.usercontent.new("panel"):setCallback(function(message)
   if not isOpen() then return end -- a click while the card fades out comes too late
   local body = message.body or {}
   if body.action == "query" then
-    search.query(index, tostring(body.text or ""), showResults)
+    query = tostring(body.text or "")
+    search.query(index, query, showResults)
   elseif body.action == "run" then
-    run(tonumber(body.index))
+    run(tonumber(body.index), tonumber(body.collection))
   elseif body.action == "runRow" then
     runRow(tonumber(body.index), body.name)
   elseif body.action == "back" then
@@ -393,9 +479,9 @@ createWindow = function()
     if action == "didFinishNavigation" then
       pageReady = true
       if pending then
-        local waiting = pending
+        local list = pending.list
         pending = nil
-        show(waiting.list, waiting.rows)
+        show(list)
       end
     end
   end)
