@@ -10,6 +10,7 @@
 ^/LICENSES
 ^/Brewfile.*
 ^/health-check\.sh
+^/checks
 ^/setup\.sh
 ^/macos\.sh
 ^/macos

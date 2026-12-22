@@ -1,12 +1,13 @@
 # dotfiles: rules for this repo
 
-- The folder mirrors `~`, GNU Stow links it. Scripts, `lib/`, `macos/`, `templates/`, `README.md`,
-  `LICENSE`, `LICENSES/`, `Brewfile` and this file stay unlinked (`.stow-local-ignore`).
+- The folder mirrors `~`, GNU Stow links it. Scripts, `lib/`, `checks/`, `macos/`, `templates/`,
+  `README.md`, `LICENSE`, `LICENSES/`, `Brewfile` and this file stay unlinked (`.stow-local-ignore`).
 - Nothing in the repo is tied to one Mac or one job: identity, hosts, work paths and Claude
   plugins live in git-ignored local files with templates in `templates/`. The scripts know no
   git provider.
-- `bash ~/dotfiles/health-check.sh` is the verification. Every feature gets its checks there,
-  and the check stays read-only (throwaway tmux server, temp dir, nothing in the repo changes).
+- `bash ~/dotfiles/health-check.sh` is the verification. Every feature gets its checks there
+  (one file per section in `checks/`), and the check stays read-only (throwaway tmux server,
+  temp dir, nothing in the repo changes).
 - Pins are the source of truth: every download is pinned to a commit or tag from the official
   repo. A bump means reading the upstream changes first.
 - Hammerspoon: saving a `.lua` file reloads the config. Ask it something only with a hard

@@ -1,0 +1,43 @@
+deny	Edit
+deny	Write
+deny	EnterWorktree
+allow	Bash	ls -la
+allow	Bash	git status && git log --oneline -5
+allow	Bash	grep -rn foo src/ 2>/dev/null | head
+allow	Bash	ls -la >/dev/null 2>&1
+allow	Bash	grep -E "readonly|read-only" ~/.claude/settings.json
+allow	Bash	for f in a b; do LC_ALL=C sort "$f"; done
+allow	Bash	find . -name '*.lua' -print0 | xargs -0 grep -l foo
+allow	Bash	git -C ~/dotfiles branch -a && git config user.name
+allow	Bash	curl -sS https://example.com/api
+allow	Bash	tmux list-panes -a -F '#{pane_id}'
+allow	Bash	just --list
+allow	Bash	just --version
+allow	Bash	rustup show
+allow	Bash	cargo --list
+allow	Bash	go version
+allow	Bash	go env GOPATH GOMODCACHE
+allow	Bash	go doc -all encoding/json
+ask	Bash	python3 -c 'print(1)'
+ask	Bash	bash ~/dotfiles/health-check.sh
+ask	Bash	git fetch origin
+deny	Bash	echo "$(rm x)"
+deny	Bash	find . -name x -delete
+deny	Bash	rm x
+deny	Bash	git push
+deny	Bash	echo x > f
+deny	Bash	echo $(rm x)
+deny	Bash	git branch -D x
+deny	Bash	git add . && git commit -m x
+deny	Bash	git config user.name "x"
+deny	Bash	curl -sS -o out.json https://example.com/api
+deny	Bash	cat a | tee b
+deny	Bash	nvim +wq file
+deny	Bash	tmux set -p @claude_readonly 0
+deny	Bash	just test
+deny	Bash	just --evaluate
+deny	Bash	cargo build
+deny	Bash	rustup update
+deny	Bash	go build ./...
+deny	Bash	go env -w GOPROXY=direct
+deny	Bash	go doc -http

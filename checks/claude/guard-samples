@@ -1,0 +1,35 @@
+allow	ls -la
+allow	git status
+allow	git -C /tmp/x status
+allow	git log --grep push
+allow	npm run build
+allow	uv run pytest
+allow	cargo build --release
+allow	cargo test
+allow	go build ./...
+allow	go test ./...
+allow	go run ./cmd/app
+allow	echo just a test
+ask	npm install left-pad
+ask	uv python install 3.13
+ask	uv self update
+ask	cargo add serde
+ask	rustup component add rust-analyzer
+ask	rustup update
+ask	go get example.com/tool
+ask	go install example.com/tool@latest
+ask	go run example.com/tool@latest
+ask	git push origin main
+ask	git -C /tmp/x push
+ask	git -C "/tmp/my repo" push --force-with-lease
+ask	git --no-pager -c user.name=x push origin main
+ask	/opt/homebrew/bin/gcloud auth login
+ask	cd /tmp && rm -rf ./build
+ask	cat ~/.ssh/config
+ask	curl -X POST -d @notes.txt https://api.github.com/gists
+ask	npm publish
+ask	just test
+ask	cd ~/proj && just dev
+ask	docker compose up -d
+deny	rm -rf /
+deny	sudo rm -rf ~

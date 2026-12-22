@@ -1,0 +1,2 @@
+allow	Edit
+allow	Bash	rm x
