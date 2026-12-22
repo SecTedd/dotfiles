@@ -12,45 +12,41 @@ work paths live in git-ignored local files (see below), so the same repo serves 
 2. ```
    git clone <repo> ~/dotfiles && ~/dotfiles/setup.sh
    ```
-   `setup.sh` installs the Brewfile packages, links the repo into `~`, installs Oh My Fish, makes
-   fish the login shell, installs the tmux plugins and the yazi flavor, points Hammerspoon at its
-   config, compiles its three helpers (color picker, Bluetooth, audio), creates the local files from
-   `templates/`, sets the macOS preferences (`macos.sh`) and finishes with the health check.
-   It asks for your password twice (sudo to add fish to `/etc/shells`, `chsh` for the login
-   shell) and before moving what is in the way aside: existing files, and real folders where the
-   repo links a whole folder (`~/.config/fish`, `~/.config/nvim`, ...).
-   Every download is pinned to a version and comes from the official repo (listed in `setup.sh`).
-3. What it can't do for you: allow Hammerspoon under System Settings → Privacy & Security →
-   Accessibility, add it under Bluetooth there (`+`, for the Bluetooth list; macOS never asks for
-   this one), give the terminal Full Disk Access there (two screen zoom preferences need it),
-   fill in the local files, add SSH keys, `nvm install --lts`, `pyenv install ...`.
+   `setup.sh` installs the Brewfile packages, links the repo into `~`, sets up fish (login
+   shell, Oh My Fish), the tmux plugins and the yazi flavor, points Hammerspoon at its config
+   and compiles its helpers, creates the local files from `templates/`, sets the macOS
+   preferences (`macos.sh`) and finishes with the health check. It asks for your password twice
+   (fish as login shell) and before it moves anything that is in the way aside.
+3. By hand afterwards:
+   - System Settings → Privacy & Security: Hammerspoon under Accessibility and under Bluetooth
+     (`+`; macOS never asks for this one), the terminal under Full Disk Access (two screen zoom
+     preferences need it)
+   - fill in the local files, add SSH keys
+   - `nvm install --lts`, `pyenv install ...`
 
-`setup.sh --dry-run` only prints what it would do and changes nothing, also on a Mac where the
-packages are still missing; `--verbose` also lists what was already fine
-(by default only changes, warnings and errors are printed); `--help` lists the options.
+`setup.sh --dry-run` prints what it would do and changes nothing, `--verbose` also lists what
+was already fine, `--help` lists the options.
 
 ## Updating a Mac
 
 ```
 cd ~/dotfiles && git pull && ./setup.sh
 ```
-Every step checks first and only does what's missing (new packages, plugins, links, templates).
-Nothing is upgraded; `brew upgrade` stays a separate decision.
+Every step checks first and only does what's missing (new packages, plugins, links, templates,
+helpers). Nothing is upgraded; `brew upgrade` stays a separate decision.
 
 ## Pins
 
-Everything `setup.sh` downloads is pinned to a commit or tag (the list is at the top of the
-script) and comes from its official repo. The pins are the source of truth: an installed copy
-at another commit is moved back to the pin on the next `setup.sh`. The same goes for the
-Catppuccin tag in `tmux.conf`, the yazi flavor revision in `.config/yazi/package.toml` and the
-nvim plugin commits in `lazy-lock.json`. Homebrew has no pins; it installs current versions.
+Everything `setup.sh` downloads is pinned to a commit or tag from its official repo (the list is
+at the top of the script); an installed copy at another commit is moved back to the pin. Also
+pinned: the Catppuccin tag in `tmux.conf`, the yazi flavor in `.config/yazi/package.toml`, the
+nvim plugins in `lazy-lock.json`. Homebrew has no pins; it installs current versions.
 
 ```
 ./setup.sh --pins   # pinned / installed / latest upstream, per piece (read-only)
 ```
 To update deliberately: read the upstream changes, change the pin in the repo, pull on each
-Mac and run `setup.sh`. For nvim: `:Lazy update` rewrites the lock file; commit it (the plugin
-manager's hourly check for updates is off, nothing runs in the background).
+Mac and run `setup.sh`. For nvim: `:Lazy update` rewrites the lock file; commit it.
 
 ## Health check
 
@@ -59,268 +55,62 @@ bash ~/dotfiles/health-check.sh            # read-only, ~15 s
 bash ~/dotfiles/health-check.sh --online   # also tests the SSH login to every host in ~/.ssh/config.local
 bash ~/dotfiles/health-check.sh --verbose  # also every passed check (default: warnings, failures, notes)
 ```
-Checks the macOS preferences, packages, links, secrets, fish, zsh, tmux (on a throwaway server),
-nvim, Hammerspoon, the Claude Code scripts, git, SSH and the other tools, and proves at the end
-that it changed no file in the repo.
-
-## What's in here
-
-| Path | What |
-|---|---|
-| `setup.sh` | New Mac / update: everything after `git clone` (see above) |
-| `health-check.sh` | Read-only check that everything is installed, linked and working |
-| `macos.sh` | The macOS preferences, one `defaults` line each; `setup.sh` runs it last (see Notes) |
-| `macos/` | The nested preferences, only the entries this setup sets: system keyboard shortcuts, keyboard layouts (`macos.sh --save`) |
-| `lib/common.sh` | Output helpers shared by the scripts |
-| `lib/nested.jq` | What a file in `macos/` changes on a Mac (`macos.sh`, self-tested by the health check) |
-| `templates/` | Starting points for the local files (`setup.sh` copies them if missing) |
-| `Brewfile` | Homebrew packages (`brew bundle`) |
-| `.config/shell/env.sh` | Shared environment for fish and zsh: PATH (Homebrew, pyenv's shims, nvm's default Node, rustup's toolchain, Go's `~/go/bin`, Docker Desktop's CLI folder; a tool's folder goes on before the tool is installed), EDITOR, npm and Go settings |
-| `.config/fish/` | fish: config, functions (`gdf`, `y`, `ask`, `nvm`, `pyenv`, `claude`), abbreviations (`va`, `gr`, `cr`, `cu`, `nrd`, `rl`), key bindings, completions for `uv` and `uvx` (generated by them on first use) |
-| `.config/omf/` | Oh My Fish: packages (`bundle`) and the `catppuccin-lean` prompt theme |
-| `.zshenv` `.zprofile` `.zshrc` | zsh: environment only + minimal emergency fallback without saved history (Claude Code's Bash tool runs zsh) |
-| `.config/tmux/` | tmux (prefix `Ctrl-Space`, Catppuccin, Claude Code integration), `window-menu.sh` (Ctrl-Shift-Tab) |
-| `.config/nvim/` | Neovim (LazyVim) |
-| `.config/hammerspoon/` | Hammerspoon: `init.lua`, `core/` (boxes, shortcut registry, toggles, drawn menu bar icons, hold-to-repeat, the window the window keys act on, programs in the background, per-Mac settings), `modules/` (apps, tabs, scroll, chrome, windows, windowmode, claude, caffeine, colorpicker, bluetooth, audio, panel), `data/` (fish shortcuts and plugin-bound tmux keys for the panel) |
-| `.config/git/` | git config, global attributes (mergiraf) and ignore |
-| `.config/ghostty/` `.config/lazygit/` `.config/bat/` `.config/yazi/` | Terminal, lazygit, bat, yazi |
-| `.claude/` | Claude Code settings, `CLAUDE.md` (how I work with Claude, every project), hook/statusline scripts, the command guard (`claude-guard.sh`, `guard-ask`, `guard-deny`), the read-only mode (`claude-readonly.sh`, `readonly-allow`, `readonly-deny`); no sessions or credentials |
-| `CLAUDE.md` | Rules for Claude Code sessions in this repo |
-| `.ssh/config` | SSH client defaults only (hosts and keys are in the local file) |
-| `LICENSE` `LICENSES/` | MIT for this repo; the licenses of the third-party code adapted in it |
-
-Not linked into `~` (see `.stow-local-ignore`): the scripts, `lib/`, `templates/`, `README.md`,
-`Brewfile`, `LICENSE`, `LICENSES/`, `CLAUDE.md`, git files.
+It is the verification for everything in here: every feature has its checks there, and it
+proves at the end that it changed no file in the repo.
 
 ## Machine-specific settings (local files)
 
-Git-ignored (`*.local`, `*.local.*`), created by `setup.sh` from `templates/`, skipped if missing:
+Whatever differs per Mac or job stays out of the repo. It lives in git-ignored local files
+(`*.local`, `*.local.*`) that the shared config includes when they exist. `setup.sh` creates
+each from its template in `templates/`, which shows the format. Examples:
 
-| Local file | Included by | Contents |
-|---|---|---|
-| `~/.config/git/config.local` | git config (last, so it overrides) | name, email, host rules, `includeIf` for a second identity |
-| `~/.ssh/config.local` | `~/.ssh/config` (first, so it wins) | git hosts + keys |
-| `~/.config/shell/env.local.sh` | `env.sh` (at the end) | extra PATH entries (`path_append`) |
-| `~/.config/hammerspoon/config.local.lua` | `core/machine.lua` | apps behind ⌃⌥⌘ keys that exist only on this Mac (e.g. Slack), audio outputs to leave out of the ⌃⌥⌘ 9 round |
-| `~/.claude/plugins.local.json` | the fish `claude` function (`--settings`) | Claude Code plugins and their marketplaces |
-
-The templates show the format; e.g. a work Mac adds the Bitbucket `insteadOf` rule and Slack, a
-private Mac the GitHub key and its own email. The health check flags a git identity still at the
-template's placeholder.
+- `~/.config/git/config.local`: name, email, host rules, a second identity
+- `~/.ssh/config.local`: the git hosts and their keys
+- `~/.claude/plugins.local.json`: the Claude Code plugins of this Mac
 
 ## Hammerspoon
 
-`init.lua` loads `core/` (shared: the Catppuccin boxes, the shortcut registry, toggles, drawn
-menu bar icons, hold-to-repeat, the window the window keys act on, per-Mac settings), then
-every module in `modules/` on its own, so a broken module shows its error in a box while the
-rest keeps working. Saving a `.lua` file reloads the config.
-A module is one feature in one file that returns a table with everything that must stay alive
-(hotkeys, menu bar items, watchers); it uses `core`, never another module. Global hotkeys are
-bound through `shortcuts.bind(...)` with a group and a description, never through `hs.hotkey`
-directly; window mode's keys live in an `hs.hotkey.modal` and are listed by hand (`shortcuts.add`).
-Whatever is bound through the registry starts nothing while the screen is locked (letting go of
-a held key still stops it). The window keys (⌃⌥ and window mode) leave Hammerspoon's own panel
-alone, although it has the focus while it is open (`core/focused.lua`).
-On/off things (Claude sounds, display awake) are `core/toggle.lua` switches: an optional menu bar
-icon (click = silent) and/or an optional URL event for tmux (`hammerspoon://…-toggle`, flashes
-the new state), both listed in the panel. Menu bar icons are drawn (`core/icon.lua`: lines, shapes
-and dots on a 16 pt canvas, black, so macOS tints them like its own); each carries its own margin
-because the menu bar spacing is 0 (`macos.sh`).
+`init.lua` loads the shared `core/`, then each module in `modules/` on its own: a broken one
+shows its error in a box and the rest keeps working. Every shortcut is listed in the panel
+(⌃⌥⌘ Space), and none starts while the screen is locked.
 
-### Shortcut panel (⌃⌥⌘ Space)
+| Module | Keys | Does |
+|---|---|---|
+| `apps` | ⌃⌥⌘ + letter | focus an app, cycle its windows, hide |
+| `tabs` | ⌃⌥⌘ H / L | previous / next tab in any app |
+| `scroll` | ⌃⌥⌘ J / K | smooth scroll in any app |
+| `chrome` | ⌃⌥⌘ O / I | back / forward in Chrome |
+| `windows` | ⌃⌥ + ⏎, arrows, H L U I J K C, + - | maximize, monitors, halves, quarters, center, grow / shrink |
+| `windowmode` | ⌃⌥ W | move and resize a window with hjkl |
+| `caffeine` | menu bar icon, tmux `prefix C` | keep the display awake |
+| `claude` | menu bar icon | Claude Code alerts and their sound switch |
+| `colorpicker` | ⌃⌥⌘ C | pick a color from the screen; its hex goes to the clipboard |
+| `bluetooth` | ⌃⌥⌘ 8 | the paired devices as a list in the panel, `⏎` connects or disconnects one |
+| `audio` | ⌃⌥⌘ 9 / 0 | next audio output / AirPods: noise cancellation ↔ transparency |
+| `panel` | ⌃⌥⌘ Space | searchable list of every shortcut (Hammerspoon, tmux, fish), `⏎` runs it |
 
-A searchable list of every shortcut in a small window (`hs.webview` showing
-`modules/panel/panel.html`: Catppuccin card, search field with a result count, list, footer; it
-opens on the screen of the active window). The window is created at load for an instant open and
-released again after 10 unused minutes (its WebKit process takes 30–100 MB); the next open
-recreates it. Parts: `panel/entries.lua` (sources), `panel/search.lua` (fzf + ranking),
-`panel/keys.lua` (key labels), `panel/tmux.lua` (tmux). Type to filter (fzf, fuzzy; keys are
-also searchable by name: `ctrl l`, `cmd`, `enter`), `⌃J`/`⌃K` move, `⏎` or a click runs it,
-`Esc` or a click outside closes. Three sources, two of them maintenance-free:
+## Claude Code
 
-- **Hammerspoon:** the registry (`core/shortcuts.lua`); a global hotkey can't exist without being listed.
-- **tmux:** read from `tmux list-keys -N`. tmux's defaults carry notes; ours get them with
-  `bind -N "…"` in `tmux.conf` (the health check fails on a binding without one). `⏎` sends the
-  keys to your active tmux client, so the binding runs like a key press.
-- **fish needs extra treatment:** fish has no descriptions to read, so its useful built-ins and
-  our functions are listed by hand in `data/shortcuts.lua` (one line per entry; the same file
-  has a slot for tmux keys that a plugin would bind without notes, empty right now). `⏎`
-  copies the command or key to the clipboard.
+Three layers keep a Claude session in check; the health check covers each.
 
-An entry can open a list of its own instead of running something (`shortcuts.bind` with a list
-in place of the function; `core/shortcuts.lua` describes the format). `⏎` on it goes one layer
-down, `Esc` one layer up again, where the list you left is as you left it (query, selection); a
-row can open a further list. Typing filters the list, `⏎` on a row runs it and the panel stays
-open, and the entry's own key opens the panel straight at its list (pressed again, it closes
-it).
+- **Guard** (`.claude/claude-guard.sh`): every shell command passes through it. A match in
+  `guard-ask` prompts for approval, also in auto mode; a match in `guard-deny` is refused.
+- **Read-only mode** (tmux `prefix R`): for the Claude in the current pane. Edits and shell
+  commands that write are refused, the ones that read run, anything else asks.
+- **Sandbox** (`sandbox` in `settings.json`): shell commands write only inside the project
+  folder, a temp dir and the package caches, reach only the allowed hosts (package registries,
+  GitHub, Bitbucket) and cannot read `~/.ssh` and the other key files. Start Claude in the
+  project folder, not in `~`, or the writable area is your whole home.
 
-Nothing that comes up waits for its rows. The shortcuts and every list show at once with the
-rows of their last reading and are read anew in the background (asking tmux takes 25–55 ms, the
-Bluetooth devices 100 ms); the new rows replace the ones on screen. Until they are in, `⏎` does
-nothing, and its hint in the footer fades if that lasts. Only a list that was never read waits
-for its first rows. A list can ask to be read again every few seconds while it shows
-(`refresh`); that timer ends when the list is left or the panel closes.
+## Good to know
 
-Motion comes in three kinds, tuned in one table (`MOTION` in `panel.lua`): the card appears
-from wider and springs into place, and disappears growing and fading; the list's height follows
-its rows on a soft spring; lists trade places sideways, stepping out being stepping in reversed.
-
-### Bluetooth (⌃⌥⌘ 8)
-
-`modules/bluetooth.lua`: the paired devices (headphones, mouse, keyboard, …) as a list in the
-panel, `⏎` connects or disconnects one. What macOS offers anyway, without the menu bar.
-
-- **Paired devices only.** Nothing is paired, scanned or made visible, nothing listens on a port
-  and nothing runs between two key presses (no timer, no watcher). Only while the list shows,
-  the devices are read again every 5 seconds.
-- **The helper.** Hammerspoon has no Bluetooth binding, so `modules/bluetooth/helper.swift` does
-  that part (compiled by `setup.sh`). It needs Hammerspoon's Bluetooth permission, which macOS
-  can't ask for: add Hammerspoon by hand under System Settings → Privacy & Security →
-  Bluetooth. Until then the list says so. Names and kinds come from `system_profiler`, so they
-  match System Settings.
-- **Undocumented by Apple:** the battery levels. If a macOS update takes them away, the battery
-  is missing from the list.
-
-### Audio (⌃⌥⌘ 9 / 0)
-
-`modules/audio.lua`, two more things macOS offers anyway:
-
-| Key | Does |
-|---|---|
-| ⌃⌥⌘ 9 | next audio output, a box names it |
-| ⌃⌥⌘ 0 | AirPods: noise cancellation ↔ transparency (you hear the switch) |
-
-- **The helper.** Hammerspoon can't reach the AirPods' mode, so `modules/audio/helper.swift`
-  does that part (compiled by `setup.sh`). It holds no Bluetooth code and needs no permission.
-- **Undocumented by Apple:** the listening mode. If a macOS update takes it away, ⌃⌥⌘ 0 says
-  "No AirPods connected" or shows an error box.
-- **Outputs to skip** (e.g. a display's speakers): `audio = { ignoreOutputs = { … } }` in
-  `config.local.lua`.
-
-## Notes
-
-- Runtime files are git-ignored (`fish_variables`, lazygit's `state.yml`, yazi's downloaded flavors).
-- Claude Code rewrites `~/.claude/settings.json` itself; if it ever replaces the symlink with a
-  regular file, copy the changes back here and run `stow .` again (the health check notices).
-- Every shell command Claude Code wants to run (Bash, Monitor, PowerShell) passes through
-  `.claude/claude-guard.sh` (a PreToolUse hook): a command matching a line of `guard-ask`
-  prompts for approval, also in auto mode, and the prompt names the matched text; one matching
-  `guard-deny` is refused. One regex per line; add to `guard-ask` freely, a match only costs a
-  prompt. `git push` asks with any git option in front of `push` (`git -C <dir> push` too). The
-  health check self-tests the guard with sample command strings (nothing runs). New Claude
-  sessions pick up changes.
-- `prefix R` makes the Claude in the current tmux pane read-only, to discuss without risk:
-  `.claude/claude-readonly.sh` (a PreToolUse hook) refuses edits and every shell command that
-  writes (`readonly-deny`, redirections, substitutions, in-place edits), runs the ones that read
-  (`readonly-allow`) and asks you about anything it cannot tell, one regex per line in both
-  files. The status line shows a red lock, Hammerspoon flashes the toggle. Per pane, so a
-  Claude in another pane is unaffected.
-- `ask` (fish) writes a prompt for a Claude in the current tmux window in an nvim buffer
-  without a file, so a long prompt and a long answer each get their own pane. The same menu as
-  `prefix BSpace`, here limited to this window, picks the session first, then nvim
-  opens with that one buffer (a single session needs no menu, Esc leaves you at the prompt).
-  Every session gets a buffer of its own, which stays listed until nvim exits (an unsent
-  prompt counts as unsaved: `:qa!` discards); a session that already has one gets it back.
-  While a prompt buffer is current, its pane and the Claude pane are peers: whichever of the
-  two is active lights the other. `:w` pastes the buffer into that Claude's prompt line
-  (bracketed, newlines stay) and focuses its pane, you press Enter; `:q!` discards. In nvim,
-  `:ClaudePrompt` opens the menu itself and `:ClaudeTarget` aims any buffer at a session.
-  Code: `nvim/lua/config/claude_prompt.lua`, `.claude/claude-menu.sh`, the hooks in `tmux.conf`.
-- `Ctrl-hjkl` moves between nvim windows and tmux panes alike: tmux decides with a format test
-  on the pane's program (no shell per key), nvim with `lua/config/tmux_navigate.lua`, which also
-  gets it right from the file explorer's floating sidebar.
-- nvim on a German keyboard: `ö` `ä` `Ö` `Ä` stand in for `[` `]` `{` `}`, which sit behind
-  Option there (`äd` next problem, `öö`, `dÄ`). Each is one recursive mapping in normal, visual
-  and operator-pending mode (`nvim/lua/config/keymaps.lua`), so every bracket mapping follows,
-  also the ones a plugin adds later. Text objects and surroundings take the four keys as names
-  too (`ciö`, `daÄ`, `gsdö`, `gsaiwä`): mini.ai and mini.surround read that key themselves, so
-  `nvim/lua/plugins/umlaut_keys.lua` tells them, mini.ai by pointing at its bracket objects,
-  mini.surround with a copy of its four bracket entries (it offers no pointer; the health check
-  types both keys and fails when the copy has drifted). The brackets themselves keep working,
-  and an umlaut typed as text stays an umlaut: in insert mode, in a search, and as the target
-  of `f` `t` `r`.
-- The same four keys in lazygit (`ö` `ä` switch the tabs of a panel, `Ö` `Ä` change the diff
-  context; `keybinding` in `lazygit/config.yml`) and in yazi (`ö` `ä` switch tabs, `Ö` `Ä` swap
-  them; `yazi/keymap.toml`), in both next to the brackets.
-- tmux windows without the prefix: `Ctrl-Tab` toggles to the last window, `Ctrl-Shift-Tab` pops
-  a menu of the windows (`tmux/window-menu.sh`, 1-9 picks), `⌘1`-`⌘9` jump to a window. Ghostty
-  sends these keys to tmux as extended keys (`config.ghostty`), so its own tabs lose them.
-- The tmux status bar: every tab is one block (number in the window's state color, name)
-  and so is the session/clock capsule, each fading in and out at the edges with one pixel glyph
-  (Pablo's caps: the left one is drawn in the bar's color over the block's; the theme's
-  `custom` style with our separators in `tmux.conf`), a zoomed pane's window name is dotted,
-  and the Claude fleet (`.claude/claude-fleet.sh`, a dot per session in its
-  state's color, green busy, red waiting for you, grey idle, and the name) shows the most
-  recently active sessions first and leaves out the ones that don't fit beside the tabs (tmux
-  passes the client width). A click on a dot jumps to that session's pane.
-- fish does not repaint the prompt when the window is resized (`fish_handle_reflow 0` in
-  `config.fish`): Ghostty and tmux re-wrap the screen themselves, and fish repainting on top
-  of that left a copy of the prompt's first line behind at every step.
-- Ghostty shows no title bar (`macos-titlebar-style = hidden`); the frame and the rounded
-  corners stay. Move the window with the ⌃⌥ keys, or ⌥-drag its frame.
-- `⌃⌥+` / `⌃⌥-` grow / shrink the focused window through centered sizes, smoothly: shares of
-  the screen's usable frame (`hammerspoon/modules/windows/steps.lua`), so every monitor behaves
-  the same.
-- Claude Code's own Bash sandbox is on (`sandbox` in `settings.json`): shell commands can write
-  only inside the project folder, a temp dir and the package caches (nothing under `~/go`: a
-  module changed in Go's cache would be compiled into every later build, so a new Go module
-  is downloaded outside the sandbox), reach only the allowed hosts (npm, PyPI, GitHub,
-  Bitbucket, crates.io, Go's module proxy and checksum database) and cannot read `~/.ssh`,
-  `~/.npmrc` and the other key files. Sandboxed commands run without a prompt; the
-  guard above is what still asks. The allowlist is locked (no per-command exceptions), so a
-  command that needs more fails inside and Claude asks to run it unsandboxed, which always
-  prompts. git over SSH runs outside the sandbox (a macOS limit): fetch and pull without a
-  prompt, push through the guard. A `git -C` or a `cd` in front keeps the call sandboxed, so
-  start Claude in the repo. Docker and `just` run outside it too, since the Docker socket is
-  unreachable from inside; both go through the guard, as a `just` recipe runs anything.
-  Start Claude in the project folder, not in `~`, or the writable area is your whole home.
-  With the sandbox on, Claude Code creates `.claude/.cc-writes/` in any project folder it works
-  in; the global git ignore hides it everywhere, and this repo ignores and never stows it.
-- Claude Code has no user-level local settings file, so the plugins and marketplaces of one Mac
-  live in `~/.claude/plugins.local.json`, which the fish `claude` function passes with
-  `--settings`. A `/plugin install` writes into `settings.json` instead; move the entry over
-  (the health check flags it).
-- tmux works without its plugins (a fresh Mac before `setup.sh`): plain look, a hint in the
-  status bar, no theme; the keys, Ctrl-hjkl included, work.
-- Boxes (Hammerspoon, `core/ui.lua`) come in three durations: 1 s feedback (copied, tmux.conf
-  reloaded, sync toggled), 4 s alerts (Claude), 8 s config errors. tmux's own feedback messages
-  are such boxes too (`hammerspoon://flash?text=…`), not status bar text.
-- Some tools offer to "manage" `~/.ssh/config` for you; that file is in this repo, so keep such
-  Includes in `~/.ssh/config.local`. The health check flags absolute home paths that land in
-  repo files anyway.
-- `macos.sh` sets the macOS preferences: key repeat, tap to click, Ctrl + scroll zooms the
-  screen, dark mode and dark icons, Dock hidden with ⌘Tab on every display and no hot corners,
-  tiled windows without margins, menu bar items without spacing, Finder's path and status bar.
-  One `defaults` line each, read before written; `setup.sh` runs it last. The system keyboard
-  shortcuts and the keyboard layouts are nested values with a file each in `macos/` that names
-  only what this setup sets: those shortcuts field by field, those layouts. Only that is
-  compared and written; every other shortcut and layout on the Mac stays (`lib/nested.jq`, the
-  health check self-tests it). To take on a shortcut: change it in System Settings,
-  `./macos.sh --save <its number>` (the entry that changed in
-  `defaults read com.apple.symbolichotkeys`, before and after), commit; `--save` alone refreshes
-  what the files name. The health check warns while this Mac and the files differ. Most values
-  apply at the next login, nothing logs you out; the screen zoom lines need Full Disk Access
-  for the terminal.
-- Rust is a per-Mac install, not a Brewfile entry: rustup with `--no-modify-path`, so it writes
-  into none of the shell files here; `env.sh` puts `~/.cargo/bin` on PATH when it exists, fish
-  brings the `cargo` and `rustup` completions itself, the guard asks before `cargo add` and
-  rustup's downloads, and read-only mode lets the harmless `rustup show`-style queries through.
-- Go comes from the Brewfile, because nvim's Go extra builds gopls, goimports, gofumpt and delve
-  with it on every Mac. `env.sh` sets `GOTOOLCHAIN=local`: the go command stops with an error
-  when a project wants a newer Go instead of downloading one, and `brew upgrade` is the way to
-  get it. `~/go/bin` is on PATH for tools from `go install`; the guard asks before
-  `go install`, `go get` and `go run` with a `package@version`, and read-only mode lets
-  `go env` and `go doc` through (not `go env -w`, which writes, or `go doc -http`, which
-  downloads a server and starts it). `GOPRIVATE` names my GitHub account: its modules come
-  straight from GitHub, so the private ones work and their paths stay away from Go's public
-  proxy and checksum database. Private modules on another host are added in `env.local.sh`
-  (see its template).
-- fish loads `env.sh` once per process tree; children inherit the result. A login fish (every
-  tmux pane) takes the PATH back from `__ENV_SH_PATH`, because fish's macOS login startup puts
-  the system folders (`/etc/paths`) in front of Homebrew, nvm and pyenv.
-- The running tmux server passes its environment to new panes. After changes to `env.sh`,
-  `tmux kill-server` and start tmux from a new terminal window; the health check warns about a
-  stale server PATH.
+- **German keyboard.** In nvim, lazygit and yazi `ö` `ä` `Ö` `Ä` stand in for `[` `]` `{` `}`.
+- **Ghostty** shows no title bar: move the window with the ⌃⌥ keys, or ⌥-drag its frame.
+- **macOS preferences.** To take on a system keyboard shortcut: change it in System Settings,
+  `./macos.sh --save <its number>`, commit.
+- **Rust** is a per-Mac install, not a Brewfile entry: rustup with `--no-modify-path`.
+- **`~/.ssh/config`** is in this repo: keep the Includes of tools that offer to "manage" it in
+  `~/.ssh/config.local`.
 
 ## Licenses and credits
 
