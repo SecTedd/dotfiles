@@ -20,6 +20,7 @@
 -- Files
 --   panel.lua            this: the window (hs.webview), its JS bridge, show/hide, ⏎
 --   panel/panel.html     the page: Catppuccin card, search field with count, list, footer
+--   panel/lists.lua      the lists opened over the shortcuts: their stack, rows and readings
 --   panel/entries.lua    collects the entries (Hammerspoon registry, tmux, fish data)
 --   panel/search.lua     fzf --filter over the entries + modifier/key-aware ranking
 --   panel/keys.lua       key labels: parsing, search words, query hints
@@ -36,8 +37,9 @@ local ui = require("core.ui")
 local shortcuts = require("core.shortcuts")
 local entries = require("modules.panel.entries")
 local search = require("modules.panel.search")
+local lists = require("modules.panel.lists")
 
-local M = {}
+local M = { lists = lists } -- lists: the health check looks at its refresh timer
 
 local HTML = hs.configdir .. "/modules/panel/panel.html"
 
@@ -120,19 +122,10 @@ local pending = nil -- a show() waiting for the page to load: { list = }
 local closing = nil -- timer while the card fades out, before the window is hidden
 local idleTimer = nil
 
--- Lists opened over the shortcuts (core/shortcuts.lua describes them). They stack:
--- ⏎ on an entry or a row that has a list goes one layer down, Esc one up
-local stack = {}      -- the open lists; the last one is showing, none: the shortcuts are
-local shownRows = {}  -- the showing list's rows, as last sent to the page
-local loading = 0     -- counts the readings, so rows arriving for an earlier one are dropped
--- M.refresher: the timer that has the showing list read again, while it asks for that
-
 -- Whatever comes up shows at once, with the rows of its last reading, and is read
 -- anew in the background; the new rows replace the ones on screen. Until they are
 -- in, ⏎ does nothing: the rows it would act on are from before
-local entriesWaiting = false -- the shortcuts are being read
-local rowsWaiting = false    -- the showing list is, and its rows are remembered ones
-local remembered = setmetatable({}, { __mode = "k" }) -- list -> its rows as last read
+local entriesWaiting = false -- the shortcuts are being read (lists.waiting: the showing list is)
 
 local function js(code)
   if pageReady then M.webview:evaluateJavaScript(code) end
@@ -145,7 +138,7 @@ local function isOpen()
 end
 
 local function waiting()
-  if #stack > 0 then return rowsWaiting end
+  if lists.showing() then return lists.waiting() end
   return entriesWaiting
 end
 
@@ -153,6 +146,11 @@ end
 local function showWaiting()
   js("panelWaiting(" .. tostring(waiting()) .. ")")
 end
+
+lists.attach({
+  js = js, isOpen = isOpen, showWaiting = showWaiting,
+  exists = function() return M.webview ~= nil end,
+})
 
 -- Collect the entries as they are now
 local function collect()
@@ -197,92 +195,6 @@ local function readEntries()
     collect()
     search.query(index, query, showResults)
   end)
-end
-
--- What the page needs per row of an opened list (no functions)
-local function pageRows(rows)
-  local out = {}
-  for i, r in ipairs(rows) do
-    out[i] = { glyph = r.glyph or "", name = r.name or "", status = r.status or "", tone = r.tone or "off" }
-  end
-  return out
-end
-
--- No list is being read any more: rows that still arrive are dropped, and the
--- showing list's refresh ends
-local function dropReading()
-  loading = loading + 1
-  if M.refresher then M.refresher:stop(); M.refresher = nil end
-end
-
-local function leaveLists()
-  stack, shownRows, rowsWaiting = {}, {}, false
-  dropReading()
-end
-
--- The page's call that brings a list up with shownRows, one layer down.
--- move: "down", or "none": the panel is opening straight at it
-local function listCall(list, move)
-  local meta = {
-    placeholder = list.placeholder or "", hint = list.hint or "",
-    glyph = list.glyph or "", empty = list.empty or "",
-  }
-  return ("panelOpenList(%s, %s, %q)"):format(hs.json.encode(meta), hs.json.encode(pageRows(shownRows)), move)
-end
-
-local function sendRows()
-  js("panelSetRows(" .. hs.json.encode(pageRows(shownRows)) .. ")")
-end
-
--- Read the list that comes up. With rows remembered from its last reading it comes up
--- at once and ⏎ waits for the new ones; a list never read before comes up with its
--- first rows, so it only appears with something in it. present(): bring the list up
--- with shownRows. Later rows replace the ones on screen, also those of the readings a
--- list asks for while it shows (its refresh)
-local function readRows(list, present)
-  dropReading()
-  local mine = loading
-  local known = remembered[list]
-  shownRows, rowsWaiting = known or {}, known ~= nil
-  local presented = false
-
-  local function bringUp()
-    if presented then sendRows() else present() end
-    presented = true
-    showWaiting()
-  end
-
-  local function show(rows)
-    if mine ~= loading or not M.webview then return end
-    remembered[list], shownRows, rowsWaiting = rows, rows, false
-    bringUp()
-  end
-
-  if known then bringUp() end
-  list.load(show)
-  if list.refresh then
-    M.refresher = hs.timer.doEvery(list.refresh, function()
-      if isOpen() then list.load(show) else dropReading() end
-    end)
-  end
-end
-
--- One layer down: the list takes the place of what is showing
-local function descend(list)
-  readRows(list, function()
-    stack[#stack + 1] = list
-    js(listCall(list, "down"))
-  end)
-end
-
--- One layer up: the page brings back what was left, as it was; a list is then read anew
-local function ascend()
-  stack[#stack] = nil
-  js("panelUp()")
-  local below = stack[#stack]
-  if below then return readRows(below, sendRows) end
-  leaveLists()
-  showWaiting()
 end
 
 -- Frame on the screen of the active window
@@ -350,7 +262,7 @@ end
 -- afterwards (once the focus has moved) the window goes at once, out of that action's way
 local function hide(afterwards)
   if not isOpen() then return end
-  leaveLists()
+  lists.leave()
   if afterwards then
     putAway()
     focusPrevious()
@@ -362,7 +274,7 @@ local function hide(afterwards)
   closing = hs.timer.doAfter(MOTION.DISAPPEAR_MS / 1000, putAway)
 end
 
--- show([list]): open the panel, at that list (with shownRows) if given
+-- show([list]): open the panel, at that list (with the rows read for it) if given
 local function show(list)
   if closing then putAway() end
   M.warm()
@@ -373,10 +285,9 @@ local function show(list)
   query = ""
   showResults(index.entries)
   if list then
-    stack = { list }
-    js(listCall(list, "none"))
+    lists.openAt(list)
   else
-    leaveLists()
+    lists.leave()
   end
   place()
   js("panelShow()") -- the card appears with the window; the page focuses its field once it has the keyboard
@@ -392,12 +303,12 @@ end
 
 -- A list's own shortcut: open the panel at the list; pressed again, close it
 function M.showList(list)
-  if isOpen() and stack[#stack] == list then return hide() end
-  if isOpen() then return descend(list) end
+  if isOpen() and lists.showing() == list then return hide() end
+  if isOpen() then return lists.descend(list) end
   M.warm()
   releaseWhenIdle() -- from now, so the window can't be released while the rows are read
-  leaveLists()
-  readRows(list, function() show(list) end)
+  lists.leave()
+  lists.read(list, function() show(list) end)
 end
 
 -- Every entry, in display order (the health check counts them)
@@ -412,7 +323,7 @@ local function run(i, number)
   local e = index and index.entries[i]
   if not e or number ~= index.number or waiting() then return end
   if e.list then
-    descend(e.list)
+    lists.descend(e.list)
   elseif e.run then
     hide(e.run)
   elseif e.copy then
@@ -427,9 +338,9 @@ end
 -- ⏎ on a row of a list: the panel stays open. The page names the row it means, so
 -- rows that changed on the way here can't make ⏎ hit another one
 local function runRow(position, name)
-  local row = shownRows[position]
+  local row = lists.row(position)
   if not row or (row.name or "") ~= name or waiting() then return end
-  if row.list then descend(row.list) elseif row.run then row.run() end
+  if row.list then lists.descend(row.list) elseif row.run then row.run() end
 end
 
 local bridge = hs.webview.usercontent.new("panel"):setCallback(function(message)
@@ -443,7 +354,7 @@ local bridge = hs.webview.usercontent.new("panel"):setCallback(function(message)
   elseif body.action == "runRow" then
     runRow(tonumber(body.index), body.name)
   elseif body.action == "back" then
-    ascend()
+    lists.ascend()
   elseif body.action == "close" then
     hide()
   end
