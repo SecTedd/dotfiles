@@ -11,6 +11,7 @@
 -- recently used tmux client as if typed, so the binding runs like a key press.
 
 local ui = require("core.ui")
+local program = require("core.program")
 
 local M = {}
 
@@ -78,7 +79,7 @@ function M.send(keys)
   if not client then return ui.flash("tmux: no client attached") end
   local args = { "send-keys", "-K", "-c", client }
   for _, key in ipairs(keys) do args[#args + 1] = key end
-  hs.task.new(M.tmux, nil, args):start()
+  program.start(M.tmux, args, function() end) -- the binding runs in tmux; nothing to hear back
 end
 
 -- The shell command that asks tmux: all tables in one call, separated by marker lines
@@ -130,7 +131,7 @@ function M.parse(all)
 end
 
 local answer = ""   -- what tmux printed at the last reading; nothing before the first
-local reading = nil -- the task while tmux is being asked
+local reading = false -- tmux is being asked
 local heard = nil   -- who hears how the reading under way went
 
 -- The entries from the last reading. Asking tmux takes 25-55 ms, which an opening
@@ -144,16 +145,14 @@ end
 function M.read(done)
   heard = done
   if reading then return end
-  reading = hs.task.new("/bin/sh", function(_, out)
-    reading = nil
+  reading = true
+  program.start("/bin/sh", { "-c", M.command() }, function(code, out)
+    reading = false
+    if code == program.NOT_STARTED then return heard(false) end
     local before = answer
-    answer = out or ""
+    answer = out
     heard(answer ~= before)
-  end, { "-c", M.command() })
-  if not reading:start() then
-    reading = nil
-    done(false)
-  end
+  end)
 end
 
 return M
