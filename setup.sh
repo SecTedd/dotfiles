@@ -54,12 +54,6 @@ TMUX_PLUGINS="$HOME/.tmux/plugins"
 TMUX_CONF="$DOT/.config/tmux/tmux.conf"
 YAZI_PKG="$DOT/.config/yazi/package.toml"
 HAMMERSPOON_CONFIG='~/.config/hammerspoon/init.lua'
-SAMPLER_SRC="$DOT/.config/hammerspoon/modules/colorpicker/sampler.swift"
-SAMPLER_BIN="$DOT/.config/hammerspoon/modules/colorpicker/sampler"
-BLUETOOTH_SRC="$DOT/.config/hammerspoon/modules/bluetooth/helper.swift"
-BLUETOOTH_BIN="$DOT/.config/hammerspoon/modules/bluetooth/helper"
-AUDIO_SRC="$DOT/.config/hammerspoon/modules/audio/helper.swift"
-AUDIO_BIN="$DOT/.config/hammerspoon/modules/audio/helper"
 # The official install command from https://brew.sh
 BREW_INSTALL='/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"'
 
@@ -477,22 +471,23 @@ step_hammerspoon() {
     run open -a Hammerspoon || die "could not start Hammerspoon (is the cask installed?)"
     did "started"
   fi
-  build_helper "color sampler" "$SAMPLER_SRC" "$SAMPLER_BIN"
-  build_helper "Bluetooth" "$BLUETOOTH_SRC" "$BLUETOOTH_BIN"
-  build_helper "audio" "$AUDIO_SRC" "$AUDIO_BIN"
+  local helper
+  for helper in $(helpers); do
+    build_helper "$helper"
+  done
 }
 
-# build_helper <name> <source> <binary>: what Hammerspoon has no binding for is a small
+# build_helper <path under modules/>: what Hammerspoon has no binding for is a small
 # Swift program next to its module (macOS's color sampler, Bluetooth, the AirPods' mode)
 build_helper() {
-  local name=$1 src=$2 bin=$3
-  if [ -x "$bin" ] && [ "$bin" -nt "$src" ]; then
-    ok "$name helper is up to date"
+  local name=$1 bin="$DOT/.config/hammerspoon/modules/$1"
+  if [ -x "$bin" ] && [ "$bin" -nt "$bin.swift" ]; then
+    ok "helper $name is up to date"
     return
   fi
   has swiftc || die "swiftc is missing (xcode-select --install)"
-  quiet swiftc -O -o "$bin" "$src" || die "compiling the $name helper failed"
-  did "$name helper compiled (${bin#"$DOT/.config/hammerspoon/"})"
+  quiet swiftc -O -o "$bin" "$bin.swift" || die "compiling the helper $name failed"
+  did "helper $name compiled"
 }
 
 NEW_LOCAL="" # local files created in this run, for the summary

@@ -63,6 +63,17 @@ linked_folders() {
   for dir in "$DOT"/.config/*/; do printf '.config/%s\n' "$(basename "$dir")"; done
 }
 
+# The Hammerspoon helpers as paths under modules/ ("colorpicker/sampler"): every Swift
+# file next to a module compiles to a program of the same name without .swift
+helpers() {
+  local swift
+  for swift in "$DOT"/.config/hammerspoon/modules/*/*.swift; do
+    [ -e "$swift" ] || continue
+    swift=${swift#"$DOT/.config/hammerspoon/modules/"}
+    printf '%s\n' "${swift%.swift}"
+  done
+}
+
 # check <description> <command...>: ok if the command succeeds, fail otherwise
 check() { local d=$1; shift; if "$@" >/dev/null 2>&1; then ok "$d"; else fail "$d"; fi; }
 
