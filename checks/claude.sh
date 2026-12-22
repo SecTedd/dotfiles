@@ -1,9 +1,10 @@
 # Health check, section "Claude Code integration": settings and scripts, the guard,
-# read-only mode, the sandbox, the prompt editor, the fleet.
+# read-only mode, the sandbox, the alerts, the prompt editor, the fleet.
 
-# The sample calls of the two self-tests, one per line with tabs between the fields:
+# The samples of the self-tests, one per line with tabs between the fields:
 # guard-samples "expected<TAB>command", readonly-samples-on and -off (the mode switched
-# on or off) "expected<TAB>tool<TAB>command"
+# on or off) "expected<TAB>tool<TAB>command", announce-samples
+# "expected<TAB>where you look<TAB>mode<TAB>notification type"
 CLAUDE_SAMPLES="$DOT/checks/claude"
 
 check_claude_settings() {
@@ -212,6 +213,40 @@ check_claude_readonly() {
   check_readonly_statusline
 }
 
+# What claude-announce.sh does for one notification: "box", "sound", "box sound" or "nothing".
+# where: pane (you look at Claude's pane) | elsewhere | no-tmux. Its sound player, box,
+# front app and tmux are stand-ins, exported functions that the script's bash takes over,
+# so nothing is heard or shown; the stand-in home folder has no mute flag
+announce_outcome() {
+  local where=$1 mode=$2 kind=$3 script="$HOME/.claude/claude-announce.sh" did
+  did="$(
+    afplay() { echo sound; }
+    open() { echo box; }
+    lsappinfo() { echo '"com.mitchellh.ghostty"'; }
+    tmux() { [[ $* != *pane_active* ]] || echo "$LOOKING_AT_PANE"; }
+    export -f afplay open lsappinfo tmux
+    export HOME="$TMP/announce-home" LOOKING_AT_PANE=0 TMUX=stand-in TMUX_PANE=%0
+    [ "$where" = pane ] && LOOKING_AT_PANE=1
+    [ "$where" = no-tmux ] && unset TMUX TMUX_PANE
+    jq -n --arg kind "$kind" '{session_id: "none", notification_type: $kind}' | bash "$script" "$mode"
+  )"
+  echo "${did:-nothing}" | paste -sd' ' -
+}
+
+check_claude_announce() {
+  local bad="" expected where mode kind got count=0
+  while IFS=$'\t' read -r expected where mode kind; do
+    count=$((count + 1))
+    got="$(announce_outcome "$where" "$mode" "$kind")"
+    [ "$got" = "$expected" ] || bad="$bad [$where $mode $kind -> $got, expected $expected]"
+  done <"$CLAUDE_SAMPLES/announce-samples"
+  if [ -z "$bad" ]; then
+    ok "alerts self-test: $count notifications sound always and show their box unless you look at the pane; a reminder does neither while you do"
+  else
+    fail "alerts self-test (claude-announce.sh):$bad"
+  fi
+}
+
 claude_setting() { jq -e "$1" "$HOME/.claude/settings.json" >/dev/null 2>&1; }
 
 check_claude_sandbox() {
@@ -417,6 +452,7 @@ check_claude() {
   check_claude_guard
   check_claude_readonly
   check_claude_sandbox
+  check_claude_announce
   check_claude_fleet
   check_claude_prompt_editor
   check_claude_prompt_hangup

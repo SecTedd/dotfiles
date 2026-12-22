@@ -1,7 +1,8 @@
 #!/bin/bash
 # Claude Code hook: rings the bell in Claude's tmux pane (red tab, prefix A jumps
 # there), shows a Hammerspoon box unless you are looking at that pane, and plays a
-# sound unless muted (~/.claude/announce-muted: menu bar icon or prefix M).
+# sound unless muted (~/.claude/announce-muted: menu bar icon or prefix M). The
+# reminder that a session is still waiting stays silent while you look at its pane.
 # Adapted from https://github.com/scorphus/tmux-claude-integration
 # Copyright (c) 2026, Pablo Aguiar. BSD 3-Clause License, full text in
 # LICENSES/tmux-claude-integration.txt of the dotfiles repo.
@@ -33,6 +34,9 @@ message() {
         *)      echo "✓ $name is done" ;;
     esac
 }
+
+# Claude Code repeats itself when a session has waited for a while
+is_reminder() { [ "$mode" = waiting ] && [ "$(field '.notification_type // ""')" = idle_prompt ]; }
 
 sound() {
     case $mode in
@@ -72,6 +76,7 @@ main() {
         ring_bell
     fi
     [ "$watching" = 1 ] || show_box "$msg"
+    if [ "$watching" = 1 ] && is_reminder; then return; fi
     play_sound "$(sound)"
 }
 main

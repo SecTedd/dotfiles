@@ -1,0 +1,9 @@
+sound	pane	done	-
+sound	pane	failed	-
+sound	pane	waiting	permission_prompt
+nothing	pane	waiting	idle_prompt
+box sound	elsewhere	done	-
+box sound	elsewhere	failed	-
+box sound	elsewhere	waiting	permission_prompt
+box sound	elsewhere	waiting	idle_prompt
+box sound	no-tmux	waiting	idle_prompt
